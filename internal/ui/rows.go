@@ -425,9 +425,24 @@ func Plan(l *usage.Limits, now time.Time, long bool) string {
 			parts = append(parts, p)
 		}
 	}
+	for _, q := range sortedQuotas(l.Quotas) {
+		w := q.w
+		if p := part(q.label, &w); p != "" {
+			parts = append(parts, p)
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
 	out := strings.Join(parts, "   ")
-	if age := now.Sub(time.Unix(l.UpdatedAtUnix, 0)); age > 10*time.Minute {
-		out += "\x1b[90m (" + Age(age) + " ago)" + reset
+	latest := l.UpdatedAtUnix
+	if l.QuotasAtUnix > latest {
+		latest = l.QuotasAtUnix
+	}
+	if latest > 0 {
+		if age := now.Sub(time.Unix(latest, 0)); age > 10*time.Minute {
+			out += "\x1b[90m (" + Age(age) + " ago)" + reset
+		}
 	}
 	return out
 }
@@ -452,8 +467,40 @@ func UsageCols(r Row) string {
 		Fit(fmt.Sprintf("$%.2f", r.Usage.CostUSD), 7)
 }
 
-// PlanLines is the sidebar's plan block: one bar per rate-limit window, with
-// the time it resets, fitted to width.
+type quotaEntry struct {
+	raw   string
+	label string
+	w     usage.Window
+}
+
+func quotaLabel(name string) string {
+	s := strings.ReplaceAll(strings.TrimSpace(name), "_", "-")
+	if strings.HasSuffix(s, "-weekly") {
+		s = strings.TrimSuffix(s, "-weekly") + "-7d"
+	}
+	s = strings.TrimSuffix(s, "-tier")
+	return s
+}
+
+func sortedQuotas(quotas map[string]usage.Window) []quotaEntry {
+	if len(quotas) == 0 {
+		return nil
+	}
+	out := make([]quotaEntry, 0, len(quotas))
+	for k, w := range quotas {
+		out = append(out, quotaEntry{raw: k, label: quotaLabel(k), w: w})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].label != out[j].label {
+			return out[i].label < out[j].label
+		}
+		return out[i].raw < out[j].raw
+	})
+	return out
+}
+
+// PlanLines is the sidebar's plan block: one bar per rate-limit window and
+// named model quota bucket, with the time it resets, fitted to width.
 func PlanLines(l *usage.Limits, now time.Time, width int) []string {
 	if l == nil {
 		return nil
@@ -472,8 +519,56 @@ func PlanLines(l *usage.Limits, now time.Time, width int) []string {
 		}
 		out = append(out, Fit(line, width))
 	}
-	if len(out) > 0 && now.Sub(time.Unix(l.UpdatedAtUnix, 0)) > 10*time.Minute {
+	if len(out) > 0 && l.UpdatedAtUnix > 0 && now.Sub(time.Unix(l.UpdatedAtUnix, 0)) > 10*time.Minute {
 		out[len(out)-1] = Fit(strings.TrimRight(out[len(out)-1], " ")+"\x1b[90m ("+Age(now.Sub(time.Unix(l.UpdatedAtUnix, 0)))+" ago)"+reset, width)
 	}
-	return out
+	quotas := sortedQuotas(l.Quotas)
+	if len(quotas) == 0 {
+		return out
+	}
+	labelW, maxResetW := 0, 0
+	for _, q := range quotas {
+		if lw := Width(q.label); lw > labelW {
+			labelW = lw
+		}
+		if !q.w.ResetsAt.IsZero() {
+			if rw := Width(" ↻" + resetsAt(q.w.ResetsAt.Time, now)); rw > maxResetW {
+				maxResetW = rw
+			}
+		}
+	}
+	// Fit label + space + bar + space + pct(4) + reset into width.
+	maxLabelW := width - 6 - 5 - maxResetW
+	if maxLabelW > 10 {
+		maxLabelW = 10
+	}
+	if maxLabelW < 4 {
+		maxLabelW = 4
+	}
+	if labelW > maxLabelW {
+		labelW = maxLabelW
+	}
+	barW := width - labelW - 6 - maxResetW
+	if barW > 8 {
+		barW = 8
+	}
+	if barW < 5 {
+		barW = 5
+	}
+	qOut := make([]string, 0, len(quotas))
+	for _, q := range quotas {
+		line := fmt.Sprintf("%s %s %3.0f%%", Fit(q.label, labelW), Bar(q.w.UsedPercentage, barW), q.w.UsedPercentage)
+		if !q.w.ResetsAt.IsZero() {
+			line += "\x1b[90m ↻" + resetsAt(q.w.ResetsAt.Time, now) + reset
+		}
+		qOut = append(qOut, Fit(line, width))
+	}
+	ts := l.QuotasAtUnix
+	if ts == 0 {
+		ts = l.UpdatedAtUnix
+	}
+	if len(qOut) > 0 && ts > 0 && now.Sub(time.Unix(ts, 0)) > 10*time.Minute {
+		qOut[len(qOut)-1] = Fit(strings.TrimRight(qOut[len(qOut)-1], " ")+"\x1b[90m ("+Age(now.Sub(time.Unix(ts, 0)))+" ago)"+reset, width)
+	}
+	return append(out, qOut...)
 }

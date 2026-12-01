@@ -97,3 +97,78 @@ func TestTokens(t *testing.T) {
 		}
 	}
 }
+
+const agyInput = `{
+  "conversation_id": "agy-conv-1",
+  "model": {"id": "Gemini 4 Argon (Medium)", "display_name": "Gemini 4 Argon (Medium)"},
+  "cost": {"total_usd": 0.4213},
+  "context_window": {"total_input_tokens": 88244, "total_output_tokens": 61074, "used_percentage": 14.24},
+  "quota": {
+    "gemini-weekly": {"remaining_fraction": 0.35, "reset_time": "2026-10-03T08:00:00Z"},
+    "claude": {"remaining_fraction": 0.0, "reset_in_seconds": 3600},
+    "inactive": {"remaining_fraction": 0.5, "disabled": true}
+  }
+}`
+
+func TestAgyQuotaAndMergeWithClaudeLimits(t *testing.T) {
+	dir := t.TempDir()
+	claudeIn, err := Parse(strings.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Record(dir, claudeIn, "%7", now); err != nil {
+		t.Fatal(err)
+	}
+	agyIn, err := Parse(strings.NewReader(agyInput))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Record(dir, agyIn, "%8", now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	sessions, limits := Load(dir)
+	s, ok := sessions["agy-conv-1"]
+	if !ok || s.Pane != "%8" || s.Model != "Gemini 4 Argon (Medium)" || s.CostUSD != 0.4213 || s.InputTokens != 88244 || *s.ContextUsed != 14.24 {
+		t.Fatalf("agy session = %+v", s)
+	}
+	if limits == nil || limits.FiveHour == nil || limits.FiveHour.UsedPercentage != 31 {
+		t.Fatalf("claude limits lost after agy update: %+v", limits)
+	}
+	if len(limits.Quotas) != 2 {
+		t.Fatalf("quotas = %+v, want 2 active buckets", limits.Quotas)
+	}
+	if got := limits.Quotas["gemini-weekly"]; got.UsedPercentage < 64.9 || got.UsedPercentage > 65.1 || got.ResetsAt.UTC().Format(time.RFC3339) != "2026-10-03T08:00:00Z" {
+		t.Errorf("gemini-weekly = %+v", got)
+	}
+	if got := limits.Quotas["claude"]; got.UsedPercentage != 100 || got.ResetsAt.Unix() != now.Add(time.Minute+time.Hour).Unix() {
+		t.Errorf("claude quota = %+v", got)
+	}
+	// A subsequent Claude update preserves agy quotas.
+	if err := Record(dir, claudeIn, "%7", now.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	_, limits = Load(dir)
+	if len(limits.Quotas) != 2 || limits.FiveHour == nil {
+		t.Fatalf("quotas lost after claude update: %+v", limits)
+	}
+	if line := Line(agyIn); !strings.Contains(line, "claude 100%") || !strings.Contains(line, "gemini-weekly 65%") {
+		t.Errorf("Line(agy) = %q", line)
+	}
+}
+
+func TestRecordReportAcceptsQuotaOnly(t *testing.T) {
+	dir := t.TempDir()
+	used := 40.0
+	err := RecordReport(dir, Report{
+		Quota: map[string]QuotaInput{
+			"gemini-pro": {UsedPercentage: &used, ResetsAt: ResetTime{Time: now.Add(2 * time.Hour)}},
+		},
+	}, "%9", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions, limits := Load(dir)
+	if len(sessions) != 0 || limits == nil || limits.Quotas["gemini-pro"].UsedPercentage != 40 {
+		t.Fatalf("sessions=%+v limits=%+v", sessions, limits)
+	}
+}

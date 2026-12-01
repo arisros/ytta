@@ -263,3 +263,32 @@ func TestLegacyWrappedStatusLineGivesTheUsersLineBack(t *testing.T) {
 		t.Errorf("owned %v, err %v:\n%s", owned, err, out)
 	}
 }
+
+func TestStackedStatusLineRoundTripsAndRespectsExisting(t *testing.T) {
+	cmd := "/p/ytta/bin/ytta statusline --silent # ytta"
+	out, owned, err := SetStackedStatusLine([]byte(settings), cmd)
+	if err != nil || !owned {
+		t.Fatalf("SetStackedStatusLine: owned=%v err=%v", owned, err)
+	}
+	for _, want := range []string{cmd, `"enabled": true`, `"stack_with_default": true`} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("stacked statusLine lacks %q:\n%s", want, out)
+		}
+	}
+	back, err := RemoveStatusLine(out)
+	if err != nil || string(back) != settings {
+		t.Errorf("RemoveStatusLine did not restore file:\n%s", back)
+	}
+	mine := `{"statusLine":{"type":"command","command":"~/bin/my-agy-line","stack_with_default":false}}`
+	out, owned, err = SetStackedStatusLine([]byte(mine), cmd)
+	if err != nil || owned || strings.Contains(string(out), "ytta") {
+		t.Errorf("replaced user's own agy statusLine:\n%s", out)
+	}
+	// A statusLine object without a command (such as agy's {"enabled": true}
+	// toggle for its built-in bar) is not a custom user command, so ytta takes it.
+	builtin := `{"statusLine":{"enabled":true}}`
+	out, owned, err = SetStackedStatusLine([]byte(builtin), cmd)
+	if err != nil || !owned || !strings.Contains(string(out), cmd) || !strings.Contains(string(out), `"stack_with_default": true`) {
+		t.Errorf("did not configure commandless statusLine: owned=%v err=%v\n%s", owned, err, out)
+	}
+}

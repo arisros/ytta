@@ -31,7 +31,7 @@ func runInstall(args []string, add bool) error {
 	}
 	rec := fs.Bool("record", false, "install the recorder hooks")
 	apply := fs.Bool("apply", false, "write the change (default: preview only)")
-	wrap := fs.Bool("wrap-statusline", false, "keep your own statusLine and record usage through it (Claude Code)")
+	wrap := fs.Bool("wrap-statusline", false, "keep your own statusLine and record usage through it (Claude Code, Antigravity CLI)")
 	path := fs.String("settings", "", "the agent's settings or hooks file (default: its usual place)")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -48,7 +48,8 @@ func runInstall(args []string, add bool) error {
 	if t == nil {
 		return errors.New("name the agent: " + targetFlags())
 	}
-	if *path == "" {
+	customPath := *path != ""
+	if !customPath {
 		*path = t.path()
 	}
 	claude := t.name == "claude"
@@ -117,33 +118,96 @@ func runInstall(args []string, add bool) error {
 		}
 	}
 
-	if string(before) == string(after) {
+	hooksChanged := string(before) != string(after)
+	if hooksChanged {
+		if err := applyOrPreview(*path, before, after, add, *apply); err != nil {
+			return err
+		}
+	}
+	slChanged := false
+	if t.statusLinePath != nil && !customPath && !(add && *rec) {
+		var slErr error
+		if slChanged, slErr = updateStatusLineFile(t.statusLinePath(), t, add, *wrap, *apply); slErr != nil {
+			return slErr
+		}
+	}
+	if !hooksChanged && !slChanged {
 		fmt.Println("No change needed:", *path)
 		return nil
 	}
 	if !*apply {
-		fmt.Printf("Would update %s\n\n", *path)
-		printDiff(before, after)
 		fmt.Println("\nPreview only. Repeat with --apply to save.")
 		return nil
-	}
-	if add {
-		if err := os.MkdirAll(filepath.Dir(*path), 0o755); err != nil {
-			return err
-		}
-	}
-	backup, err := writeWithBackup(*path, before, after)
-	if err != nil {
-		return err
-	}
-	fmt.Println("Updated", *path)
-	if backup != "" {
-		fmt.Println("Backup:", backup)
 	}
 	if add {
 		fmt.Println(t.afterApply)
 	}
 	return nil
+}
+
+func applyOrPreview(path string, before, after []byte, add, apply bool) error {
+	if !apply {
+		fmt.Printf("Would update %s\n\n", path)
+		printDiff(before, after)
+		return nil
+	}
+	if add {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+	}
+	backup, err := writeWithBackup(path, before, after)
+	if err != nil {
+		return err
+	}
+	fmt.Println("Updated", path)
+	if backup != "" {
+		fmt.Println("Backup:", backup)
+	}
+	return nil
+}
+
+func updateStatusLineFile(path string, t *target, add, wrap, apply bool) (bool, error) {
+	before, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	var after []byte
+	if add {
+		bin, err := selfPath()
+		if err != nil {
+			return false, err
+		}
+		var owned bool
+		if t.statusLineStacked {
+			after, owned, err = install.SetStackedStatusLine(before, guarded(bin, "statusline --silent"))
+		} else {
+			after, owned, err = install.SetStatusLine(before, guarded(bin, "statusline"))
+		}
+		if err != nil {
+			return false, err
+		}
+		if !owned && wrap {
+			if after, owned, err = install.WrapStatusLine(after, func(b64 string) string { return wrapping(bin, b64) }); err != nil {
+				return false, err
+			}
+		}
+		if !owned && !strings.Contains(string(after), install.WrapFlag) {
+			fmt.Println("Note: you have your own statusLine in " + path + ", so ytta will not show usage or quota.")
+			fmt.Println("      Add --wrap-statusline to keep yours and record them through it.")
+		}
+	} else {
+		if len(before) == 0 {
+			return false, nil
+		}
+		if after, err = install.RemoveStatusLine(before); err != nil {
+			return false, err
+		}
+	}
+	if string(before) == string(after) {
+		return false, nil
+	}
+	return true, applyOrPreview(path, before, after, add, apply)
 }
 
 // target is an agent whose hooks ytta can install.
@@ -171,6 +235,11 @@ type target struct {
 	named      bool
 	flatEvents []string
 	toolEvents []string
+	// statusLinePath, when set, is a separate settings.json where this agent's
+	// statusLine lives (Antigravity CLI keeps hooks in hooks.json and
+	// statusLine in ~/.gemini/antigravity-cli/settings.json).
+	statusLinePath    func() string
+	statusLineStacked bool
 	// binary finds the ytta path a plugin file calls, for `ytta doctor`.
 	binary func(file string) string
 }
@@ -372,7 +441,8 @@ var targets = []target{
 	{
 		name: "agy", title: "Antigravity CLI", path: homeFile(".gemini", "config", "hooks.json"), timeout: 5, hookArgs: " --agent agy",
 		named: true, flatEvents: agent.AgyFlatEvents, toolEvents: agent.AgyToolEvents,
-		afterApply: "Start a new Antigravity CLI session (or restart running ones) to load the hooks.",
+		statusLinePath: homeFile(".gemini", "antigravity-cli", "settings.json"), statusLineStacked: true,
+		afterApply: "Start a new Antigravity CLI session (or restart running ones) to load the hooks and statusLine.",
 	},
 }
 

@@ -1,9 +1,10 @@
-// Package usage keeps what Claude Code reports through its statusLine
-// command: per-session context and cost, and the plan's rate limits.
+// Package usage keeps what coding agents report through their statusLine
+// command or `ytta usage`: per-session context and cost, and the plan's rate
+// limits and model quota buckets.
 //
-// The statusLine input is documented, unlike the transcript files, whose
-// format Claude Code calls internal. Claude runs the command on every status
-// update, so the numbers stay fresh without ytta polling anything.
+// The statusLine input is documented, unlike transcript files, whose format is
+// internal. Agents run the command on every status update, so the numbers stay
+// fresh without ytta polling anything.
 package usage
 
 import (
@@ -13,33 +14,52 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// Input is the part of Claude Code's statusLine JSON ytta reads.
+// Input is the part of Claude Code's or Antigravity CLI's statusLine JSON ytta reads.
 type Input struct {
-	SessionID string `json:"session_id"`
-	Model     struct {
+	SessionID      string `json:"session_id"`
+	ConversationID string `json:"conversation_id"`
+	Model          struct {
 		ID          string `json:"id"`
 		DisplayName string `json:"display_name"`
 	} `json:"model"`
 	Cost struct {
 		TotalCostUSD float64 `json:"total_cost_usd"`
+		TotalUSD     float64 `json:"total_usd"`
 	} `json:"cost"`
 	ContextWindow struct {
 		TotalInputTokens  int64    `json:"total_input_tokens"`
 		TotalOutputTokens int64    `json:"total_output_tokens"`
 		UsedPercentage    *float64 `json:"used_percentage"`
 	} `json:"context_window"`
-	RateLimits struct {
-		FiveHour *Window `json:"five_hour"`
-		SevenDay *Window `json:"seven_day"`
-	} `json:"rate_limits"`
+	RateLimits RateLimits            `json:"rate_limits"`
+	Quota      map[string]QuotaInput `json:"quota"`
 }
 
-// Window is one rate-limit window of the plan.
+// RateLimits holds fixed rolling rate-limit windows such as Claude Code's 5h and 7d.
+type RateLimits struct {
+	FiveHour *Window `json:"five_hour,omitempty"`
+	SevenDay *Window `json:"seven_day,omitempty"`
+}
+
+// QuotaInput is one named quota bucket as reported by Antigravity CLI's
+// statusLine (remaining_fraction, reset_time, reset_in_seconds) or by a custom
+// `ytta usage` report (used_percentage, resets_at).
+type QuotaInput struct {
+	RemainingFraction *float64  `json:"remaining_fraction,omitempty"`
+	UsedPercentage    *float64  `json:"used_percentage,omitempty"`
+	ResetTime         ResetTime `json:"reset_time,omitempty"`
+	ResetsAt          ResetTime `json:"resets_at,omitempty"`
+	ResetInSeconds    *int64    `json:"reset_in_seconds,omitempty"`
+	Disabled          bool      `json:"disabled,omitempty"`
+}
+
+// Window is one rate-limit or quota window of the plan.
 type Window struct {
 	UsedPercentage float64   `json:"used_percentage"`
 	ResetsAt       ResetTime `json:"resets_at"`
@@ -92,10 +112,14 @@ type Session struct {
 }
 
 // Limits is the plan's usage, shared by every session of the account.
+// FiveHour and SevenDay hold Claude Code's rate limits; Quotas holds named
+// model/group quota buckets such as Antigravity CLI's quota map.
 type Limits struct {
-	FiveHour      *Window `json:"five_hour,omitempty"`
-	SevenDay      *Window `json:"seven_day,omitempty"`
-	UpdatedAtUnix int64   `json:"updated_at"`
+	FiveHour      *Window           `json:"five_hour,omitempty"`
+	SevenDay      *Window           `json:"seven_day,omitempty"`
+	Quotas        map[string]Window `json:"quotas,omitempty"`
+	UpdatedAtUnix int64             `json:"updated_at"`
+	QuotasAtUnix  int64             `json:"quotas_updated_at,omitempty"`
 }
 
 // Parse reads one statusLine input.
@@ -109,16 +133,25 @@ func Parse(r io.Reader) (Input, error) {
 
 var validID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
-// Record saves the session's usage and, when present, the plan's limits.
+// Record saves the session's usage and, when present, the plan's limits and
+// quota buckets. Updating rate_limits preserves existing quotas and vice versa.
 func Record(dir string, in Input, pane string, now time.Time) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	if validID.MatchString(in.SessionID) {
+	sid := in.SessionID
+	if sid == "" {
+		sid = in.ConversationID
+	}
+	if validID.MatchString(sid) {
+		cost := in.Cost.TotalCostUSD
+		if cost == 0 {
+			cost = in.Cost.TotalUSD
+		}
 		s := Session{
 			Pane:          pane,
 			Model:         in.Model.DisplayName,
-			CostUSD:       in.Cost.TotalCostUSD,
+			CostUSD:       cost,
 			InputTokens:   in.ContextWindow.TotalInputTokens,
 			OutputTokens:  in.ContextWindow.TotalOutputTokens,
 			ContextUsed:   in.ContextWindow.UsedPercentage,
@@ -127,34 +160,105 @@ func Record(dir string, in Input, pane string, now time.Time) error {
 		if s.Model == "" {
 			s.Model = in.Model.ID
 		}
-		if err := writeJSON(filepath.Join(dir, in.SessionID+".json"), s); err != nil {
+		if err := writeJSON(filepath.Join(dir, sid+".json"), s); err != nil {
 			return err
 		}
 	}
-	if in.RateLimits.FiveHour != nil || in.RateLimits.SevenDay != nil {
-		l := Limits{FiveHour: in.RateLimits.FiveHour, SevenDay: in.RateLimits.SevenDay, UpdatedAtUnix: now.Unix()}
-		return writeJSON(filepath.Join(dir, "limits.json"), l)
+	return recordLimits(dir, in.RateLimits, in.Quota, now)
+}
+
+func normalizeQuotas(raw map[string]QuotaInput, now time.Time) map[string]Window {
+	if len(raw) == 0 {
+		return nil
 	}
-	return nil
+	out := make(map[string]Window, len(raw))
+	for name, q := range raw {
+		name = strings.TrimSpace(name)
+		if name == "" || q.Disabled {
+			continue
+		}
+		var used float64
+		switch {
+		case q.UsedPercentage != nil:
+			used = *q.UsedPercentage
+		case q.RemainingFraction != nil:
+			used = (1 - *q.RemainingFraction) * 100
+		default:
+			continue
+		}
+		if used < 0 {
+			used = 0
+		}
+		if used > 100 {
+			used = 100
+		}
+		resets := q.ResetTime
+		if resets.IsZero() {
+			resets = q.ResetsAt
+		}
+		if resets.IsZero() && q.ResetInSeconds != nil && *q.ResetInSeconds > 0 {
+			resets = ResetTime{Time: now.Add(time.Duration(*q.ResetInSeconds) * time.Second)}
+		}
+		out[name] = Window{UsedPercentage: used, ResetsAt: resets}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func recordLimits(dir string, rl RateLimits, rawQuotas map[string]QuotaInput, now time.Time) error {
+	hasRL := rl.FiveHour != nil || rl.SevenDay != nil
+	quotas := normalizeQuotas(rawQuotas, now)
+	if !hasRL && len(quotas) == 0 {
+		return nil
+	}
+	path := filepath.Join(dir, "limits.json")
+	var l Limits
+	if b, err := os.ReadFile(path); err == nil {
+		_ = json.Unmarshal(b, &l)
+	}
+	if hasRL {
+		l.FiveHour = rl.FiveHour
+		l.SevenDay = rl.SevenDay
+		l.UpdatedAtUnix = now.Unix()
+	}
+	if len(quotas) > 0 {
+		l.Quotas = quotas
+		l.QuotasAtUnix = now.Unix()
+	}
+	return writeJSON(path, l)
 }
 
 // Report is what an agent other than Claude Code tells ytta about a
-// session's usage: the same numbers, without Claude's statusLine around them.
+// session's usage and optional plan limits or quota buckets.
 type Report struct {
 	SessionID string `json:"session_id"`
 	Session
+	RateLimits RateLimits            `json:"rate_limits,omitempty"`
+	Quota      map[string]QuotaInput `json:"quota,omitempty"`
 }
 
-// RecordReport saves a report from the agent running in pane.
+// RecordReport saves a report from the agent running in pane. A report with no
+// session_id is accepted when it carries rate_limits or quota buckets.
 func RecordReport(dir string, r Report, pane string, now time.Time) error {
-	if !validID.MatchString(r.SessionID) {
+	hasLimits := r.RateLimits.FiveHour != nil || r.RateLimits.SevenDay != nil || len(r.Quota) > 0
+	if r.SessionID != "" && !validID.MatchString(r.SessionID) {
+		return fmt.Errorf("invalid session id %q", r.SessionID)
+	}
+	if r.SessionID == "" && !hasLimits {
 		return fmt.Errorf("invalid session id %q", r.SessionID)
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	r.Pane, r.UpdatedAtUnix = pane, now.Unix()
-	return writeJSON(filepath.Join(dir, r.SessionID+".json"), r.Session)
+	if r.SessionID != "" {
+		r.Pane, r.UpdatedAtUnix = pane, now.Unix()
+		if err := writeJSON(filepath.Join(dir, r.SessionID+".json"), r.Session); err != nil {
+			return err
+		}
+	}
+	return recordLimits(dir, r.RateLimits, r.Quota, now)
 }
 
 // Load reads every session's usage and the latest limits.
@@ -221,7 +325,7 @@ func writeJSON(path string, v any) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-// Line is the status line Claude shows under its prompt.
+// Line is the status line shown under the agent's prompt.
 func Line(in Input) string {
 	parts := []string{}
 	if m := in.Model.DisplayName; m != "" {
@@ -235,6 +339,16 @@ func Line(in Input) string {
 	}
 	if w := in.RateLimits.SevenDay; w != nil {
 		parts = append(parts, fmt.Sprintf("7d %.0f%%", w.UsedPercentage))
+	}
+	if quotas := normalizeQuotas(in.Quota, time.Now()); len(quotas) > 0 {
+		names := make([]string, 0, len(quotas))
+		for k := range quotas {
+			names = append(names, k)
+		}
+		sort.Strings(names)
+		for _, k := range names {
+			parts = append(parts, fmt.Sprintf("%s %.0f%%", k, quotas[k].UsedPercentage))
+		}
 	}
 	return strings.Join(parts, " · ")
 }

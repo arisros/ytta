@@ -68,11 +68,11 @@ setup:
                                        add the hooks to Kimi Code's config.toml
   install --hermes [--record] [--apply] [--settings FILE]
                                        add the hooks to Hermes Agent's config.yaml
-  install --agy [--record] [--apply] [--settings FILE]
-                                       add the hooks to Antigravity CLI's hooks.json
+  install --agy [--record] [--wrap-statusline] [--apply] [--settings FILE]
+                                       add the hooks to Antigravity CLI's hooks.json and statusLine to its settings.json
   uninstall --claude|--codex|--gemini|--opencode|--copilot|--droid|--qwen|--kilo|--pi|--kimi|--hermes|--agy
             [--apply] [--settings FILE]
-                                       remove every ytta hook, ytta's statusLine from Claude, or the plugin
+                                       remove every ytta hook, ytta's statusLine, or the plugin
   doctor                               check the installation
   tmux-init                            bind keys, set tmux hooks and formats (run by the tpm entrypoint)
   describe                             print the state machine as Mermaid
@@ -81,8 +81,8 @@ setup:
 called by the agents and tmux, not by hand:
   hook [--agent NAME] [--event NAME] [--record]
                                        apply a hook event read from stdin
-  statusline                           record usage and plan limits, print Claude's status line
-  usage                                record the usage another agent reports about a session, read from stdin
+  statusline [--silent]                record usage, plan limits and model quotas; print a status line unless --silent
+  usage                                record the usage or quotas another agent reports, read from stdin
   focus <pane>                         the user looked at pane: a done agent becomes idle
   reconcile <pane>                     correct a running or waiting agent from its screen
   sidebar run --session S              the sidebar process itself

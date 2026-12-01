@@ -185,7 +185,7 @@ The sidebar keeps its place as the full-height left column: it follows you to ot
 | Pi | `ytta install --pi --apply`, then `/reload` in it | prompts, tools, the end of a turn, a closed or switched session | nothing | no |
 | Kimi Code CLI | `ytta install --kimi --apply`, then restart it | prompts, tools, permission requests and their answers, Esc, the end of a turn and one an error ended, a closed session | nothing | no |
 | Hermes Agent | `ytta install --hermes --apply`, then restart it and accept the hooks | turns, tools, approval requests and their answers, the end of a turn (interrupted or not), a closed session | nothing | no |
-| Antigravity CLI (`agy`) | `ytta install --agy --apply`, then start or restart `agy` | turns, tools, `ask_question` prompts, background tasks (`fullyIdle`), the end of a turn | approval and trust dialogs, and Esc (`Interrupted`) | no |
+| Antigravity CLI (`agy`) | `ytta install --agy --apply`, then start or restart `agy` | turns, tools, `ask_question` prompts, background tasks (`fullyIdle`), the end of a turn | approval and trust dialogs, and Esc (`Interrupted`) | yes, from its statusLine (context, tokens, cost and model quotas) |
 
 Claude Code's and Antigravity CLI's transitions are replayed from recorded sessions. The others are built from each project's published hook or plugin interface and tested against that, so treat them as experimental until recordings exist:
 
@@ -198,7 +198,7 @@ Claude Code's and Antigravity CLI's transitions are replayed from recorded sessi
 - **Pi**: ytta writes an extension file into `~/.pi/agent/extensions/`. Pi asks no permissions, so it never shows as waiting; a prompt an extension of yours puts up is not reported.
 - **Kimi Code CLI**: ytta appends its `[[hooks]]` tables to `~/.kimi-code/config.toml` between two comment lines, and removes exactly those. A config that defines `hooks` as an inline array is refused.
 - **Hermes Agent**: ytta appends a `hooks:` key to `~/.hermes/config.yaml` between two comment lines. A config that already has one is refused, with the line to add by hand. Hermes asks for consent once per hook.
-- **Antigravity CLI (`agy`)**: ytta writes its own `"ytta"` named entry into `~/.gemini/config/hooks.json`, beside any other hooks of yours. `ask_question` reports waiting immediately via `PreToolUse`; command/permission prompts have no dedicated hook in `agy` yet and are picked up from the screen on reconcile and view refresh. Esc mid-turn fires no `Stop` hook in `agy` 1.5.18 and is cleared from the `Interrupted` marker on screen. Closing `agy` sends no event; the agent is forgotten when its pane changes.
+- **Antigravity CLI (`agy`)**: ytta writes its own `"ytta"` named entry into `~/.gemini/config/hooks.json`, beside any other hooks of yours, and configures a stacked `statusLine` in `~/.gemini/antigravity-cli/settings.json` (keeping `agy`'s built-in status line, or wrapping yours with `--wrap-statusline`) to record context, tokens, cost and model quota bars. `ask_question` reports waiting immediately via `PreToolUse`; command/permission prompts have no dedicated hook in `agy` yet and are picked up from the screen on reconcile and view refresh. Esc mid-turn fires no `Stop` hook in `agy` 1.5.18 and is cleared from the `Interrupted` marker on screen. Closing `agy` sends no event; the agent is forgotten when its pane changes.
 - **Continue CLI**: `cn` reads Claude Code's settings, so the hooks `ytta install --claude` wrote already report it, shown as Claude. It has no install target of its own, which would fire every event twice.
 - **opencode**: ytta writes a plugin file into `~/.config/opencode/plugins/` that runs `ytta hook` for each event. It reports an opencode started in a tmux pane, not one reached with `opencode attach`. Closing opencode sends no event; the agent is forgotten when its pane changes.
 
@@ -206,7 +206,7 @@ Each hook remembers the pane's foreground command, so an agent started through a
 
 ## Usage and plan limits
 
-`ytta install --claude` also sets Claude Code's `statusLine` to `ytta statusline`, unless you have a status line of your own. To keep yours and still feed ytta, add `--wrap-statusline`: Claude then runs ytta, which records the numbers and prints whatever your command prints. `ytta uninstall` puts your command back exactly.
+`ytta install --claude` and `ytta install --agy` also configure each agent's `statusLine` to feed `ytta statusline`, unless you have a status line of your own (for `agy`, ytta sets `stack_with_default: true` and `--silent` so `agy`'s built-in bar stays intact). To keep your own custom status line and still feed ytta, add `--wrap-statusline`: the agent then runs ytta, which records the numbers and prints whatever your command prints. `ytta uninstall` puts your command back exactly.
 
 ```mermaid
 flowchart LR

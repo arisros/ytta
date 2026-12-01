@@ -83,24 +83,7 @@ func runDoctor(_ []string) error {
 		default:
 			check(true, "Claude hooks", strconv.Itoa(len(events))+" events")
 		}
-		var parsed struct {
-			StatusLine *struct {
-				Command string `json:"command"`
-			} `json:"statusLine"`
-		}
-		_ = json.Unmarshal(settings, &parsed)
-		switch {
-		case parsed.StatusLine != nil && strings.Contains(parsed.StatusLine.Command, install.LegacyMarker):
-			check(false, "statusLine", "it calls "+install.LegacyMarker+", which is gone, so token usage and plan limits are not shown; run ytta install --claude --apply")
-		case parsed.StatusLine != nil && strings.Contains(parsed.StatusLine.Command, install.WrapFlag):
-			check(true, "statusLine", "yours is shown, and ytta records token usage and plan limits from it")
-		case parsed.StatusLine != nil && strings.Contains(parsed.StatusLine.Command, install.Marker):
-			check(true, "statusLine", "ytta records token usage and plan limits")
-		case parsed.StatusLine != nil:
-			check(true, "statusLine", "yours is kept, so token usage and plan limits are not shown; ytta install --claude --wrap-statusline --apply keeps yours and records them")
-		default:
-			check(false, "statusLine", "not set; ytta install --claude --apply adds it for usage and plan limits")
-		}
+		checkStatusLine(check, "statusLine", "--claude", settings)
 		if install.HasLegacy(settings) {
 			check(false, "no "+install.LegacyMarker+" entries", "hooks or a statusLine from before the rename to ytta do nothing; run ytta install --claude --apply")
 		}
@@ -139,6 +122,10 @@ func runDoctor(_ []string) error {
 					check(false, t.title+" hooks", "they call "+strings.Join(gone, ", ")+", which is gone; run ytta install --"+t.name+" --apply")
 				default:
 					check(true, t.title+" hooks", strconv.Itoa(len(events))+" events")
+				}
+				if t.statusLinePath != nil {
+					slFile, _ := os.ReadFile(t.statusLinePath())
+					checkStatusLine(check, t.title+" statusLine", "--"+t.name, slFile)
 				}
 			}
 			continue
@@ -185,6 +172,31 @@ func runDoctor(_ []string) error {
 		return fmt.Errorf("some checks failed")
 	}
 	return nil
+}
+
+func checkStatusLine(check func(bool, string, string), label, flag string, settings []byte) {
+	var parsed struct {
+		StatusLine *struct {
+			Command string `json:"command"`
+		} `json:"statusLine"`
+	}
+	_ = json.Unmarshal(settings, &parsed)
+	switch {
+	case parsed.StatusLine != nil && strings.Contains(parsed.StatusLine.Command, install.LegacyMarker):
+		check(false, label, "it calls "+install.LegacyMarker+", which is gone, so token usage and plan limits are not shown; run ytta install "+flag+" --apply")
+	case parsed.StatusLine != nil && strings.Contains(parsed.StatusLine.Command, install.Marker):
+		if gone := goneCommandBinaries([]string{parsed.StatusLine.Command}); len(gone) > 0 {
+			check(false, label, "it calls "+strings.Join(gone, ", ")+", which is gone; run ytta install "+flag+" --apply")
+		} else if strings.Contains(parsed.StatusLine.Command, install.WrapFlag) {
+			check(true, label, "yours is shown, and ytta records token usage and plan limits from it")
+		} else {
+			check(true, label, "ytta records token usage and plan limits")
+		}
+	case parsed.StatusLine != nil && strings.TrimSpace(parsed.StatusLine.Command) != "":
+		check(true, label, "yours is kept, so token usage and plan limits are not shown; ytta install "+flag+" --wrap-statusline --apply keeps yours and records them")
+	default:
+		check(false, label, "not set; ytta install "+flag+" --apply adds it for usage and plan limits")
+	}
 }
 
 // goneBinaries lists the ytta binaries the hooks and statusLine in settings

@@ -1406,3 +1406,78 @@ func TestAgyInstallOwnsOnlyItsEntry(t *testing.T) {
 		t.Errorf("uninstall did not restore the file:\n%s", b)
 	}
 }
+
+func TestAgyStatusLineQuotaShowsInSidebar(t *testing.T) {
+	h := newHarness(t)
+	a := h.tmux("split-window", "-d", "-t", "alpha", "-P", "-F", "#{pane_id}", "sleep 100000")
+	h.eventually(func() bool { return h.opt(a, "pane_current_command") == "sleep" }, "agy stand-in running")
+	sendHook := func(payload string) {
+		t.Helper()
+		cmd := exec.Command(h.bin, "hook", "--agent", "agy")
+		cmd.Env = h.env(a)
+		cmd.Stdin = strings.NewReader(payload)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("ytta hook --agent agy failed: %v\n%s", err, out)
+		}
+	}
+	sendHook(`{"hookEventName":"SessionStart","conversationId":"agy-q1"}`)
+	resetAt := time.Now().Add(2 * time.Hour).UTC().Format(time.RFC3339)
+	slPayload := fmt.Sprintf(`{"conversation_id":"agy-q1","model":{"display_name":"Gemini 4 Argon (Medium)"},"cost":{"total_usd":0.42},"context_window":{"total_input_tokens":88000,"total_output_tokens":61000,"used_percentage":14},"quota":{"gemini-weekly":{"remaining_fraction":0.35,"reset_time":%q},"claude":{"remaining_fraction":0.90,"reset_time":%q}}}`, resetAt, resetAt)
+	cmd := exec.Command(h.bin, "statusline", "--silent")
+	cmd.Env = h.env(a)
+	cmd.Stdin = strings.NewReader(slPayload)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("ytta statusline --silent failed: %v\n%s", err, out)
+	}
+	if len(out) != 0 {
+		t.Errorf("--silent printed %q, want empty stdout", out)
+	}
+	if listOut := h.ytta("", "list"); !strings.Contains(listOut, "gemini-7d 65%") || !strings.Contains(listOut, "claude 10%") {
+		t.Errorf("ytta list lacks agy quotas:\n%s", listOut)
+	}
+	sess, w1 := h.opt("alpha", "session_id"), h.opt("alpha", "window_id")
+	h.ytta("", "sidebar", "toggle", "--session", sess, "--window", w1)
+	sb := h.tmux("show-options", "-qv", "-t", "alpha", "@ytta_sidebar_pane")
+	h.eventually(func() bool {
+		cap := h.tmux("capture-pane", "-p", "-t", sb)
+		return strings.Contains(cap, "gemini-7d") && strings.Contains(cap, "65%") &&
+			strings.Contains(cap, "claude") && strings.Contains(cap, "10%")
+	}, "sidebar to show agy model quota bars")
+}
+
+func TestAgyInstallConfiguresStatusLineInHome(t *testing.T) {
+	h := newHarness(t)
+	home := t.TempDir()
+	runInHome := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command(h.bin, args...)
+		env := append(h.env(""), "HOME="+home)
+		cmd.Env = env
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("ytta %v failed: %v\n%s", args, err, out)
+		}
+		return string(out)
+	}
+	runInHome("install", "--agy", "--apply")
+	hooksPath := filepath.Join(home, ".gemini", "config", "hooks.json")
+	settingsPath := filepath.Join(home, ".gemini", "antigravity-cli", "settings.json")
+	hb, err := os.ReadFile(hooksPath)
+	if err != nil || !strings.Contains(string(hb), "hook --agent agy") {
+		t.Fatalf("hooks.json = %q (err %v)", hb, err)
+	}
+	sb, err := os.ReadFile(settingsPath)
+	if err != nil {
+		t.Fatalf("settings.json missing: %v", err)
+	}
+	for _, want := range []string{`"statusLine"`, "statusline --silent", `"stack_with_default": true`, `"enabled": true`} {
+		if !strings.Contains(string(sb), want) {
+			t.Errorf("settings.json lacks %q:\n%s", want, sb)
+		}
+	}
+	runInHome("uninstall", "--agy", "--apply")
+	if sb, _ := os.ReadFile(settingsPath); strings.Contains(string(sb), "statusLine") {
+		t.Errorf("uninstall left statusLine behind:\n%s", sb)
+	}
+}

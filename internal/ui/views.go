@@ -400,6 +400,9 @@ func Sidebar(l *List, others []Row, session string, focused bool, w, h int) []st
 	rows := l.Visible()
 	cur := l.clamp(len(rows))
 	plan := PlanLines(l.Limits, l.now(), w-1)
+	if maxPlan := max(0, h-7); len(plan) > maxPlan {
+		plan = plan[:maxPlan]
+	}
 	body := h - 2 - 3 - len(plan) // header above; plan, other sessions and help below
 	first, last := l.window(rows, cur, focused, body)
 	if first > 0 {

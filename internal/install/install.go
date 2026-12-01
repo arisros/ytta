@@ -321,6 +321,17 @@ func format(b []byte) ([]byte, error) {
 // status line of their own: that one is theirs, and ytta only reads
 // usage when it owns the slot. It reports whether ytta owns it after.
 func SetStatusLine(settings []byte, command string) ([]byte, bool, error) {
+	return setStatusLine(settings, command, false)
+}
+
+// SetStackedStatusLine works like SetStatusLine, and also sets enabled and
+// stack_with_default to true so agents with a built-in status line (such as
+// Antigravity CLI) keep showing their own bar alongside ytta's command.
+func SetStackedStatusLine(settings []byte, command string) ([]byte, bool, error) {
+	return setStatusLine(settings, command, true)
+}
+
+func setStatusLine(settings []byte, command string, stacked bool) ([]byte, bool, error) {
 	if len(bytes.TrimSpace(settings)) == 0 {
 		settings = []byte("{}")
 	}
@@ -336,11 +347,34 @@ func SetStatusLine(settings []byte, command string) ([]byte, bool, error) {
 			return nil, false, err
 		}
 	}
+	var existing object
 	if raw, ok := root.get("statusLine"); ok && !bytes.Contains(raw, []byte(Marker)) {
-		out, err := format(root.raw())
-		return out, false, err
+		if sl, perr := parseObject(raw); perr == nil {
+			var cmd string
+			if c, has := sl.get("command"); has && json.Unmarshal(c, &cmd) == nil && strings.TrimSpace(cmd) != "" {
+				out, err := format(root.raw())
+				return out, false, err
+			}
+			existing = sl
+		} else {
+			out, err := format(root.raw())
+			return out, false, err
+		}
 	}
-	sl := object{{"type", mustJSON("command")}, {"command", mustJSON(command)}, {"padding", mustJSON(0)}}
+	sl := existing
+	sl = sl.set("type", mustJSON("command"))
+	sl = sl.set("command", mustJSON(command))
+	if stacked {
+		sl = sl.set("enabled", mustJSON(true))
+		if _, has := sl.get("padding"); !has {
+			sl = sl.set("padding", mustJSON(0))
+		}
+		sl = sl.set("stack_with_default", mustJSON(true))
+	} else {
+		if _, has := sl.get("padding"); !has {
+			sl = sl.set("padding", mustJSON(0))
+		}
+	}
 	root = root.set("statusLine", sl.raw())
 	out, err := format(root.raw())
 	return out, true, err

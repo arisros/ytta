@@ -384,6 +384,53 @@ func TestUsageColumnsFit(t *testing.T) {
 	}
 }
 
+func TestSidebarAndPopupShowModelQuotas(t *testing.T) {
+	p := pane("%1", "a", "1", "idle", "agy", "✳ agy work", 0)
+	p.Agent, p.Cmd = "agy", "agy"
+	rows := Agents([]tmux.Pane{p}, now)
+	l := &List{All: rows, Now: now, Limits: &usage.Limits{
+		FiveHour:      &usage.Window{UsedPercentage: 10, ResetsAt: usage.ResetTime{Time: now.Add(2 * time.Hour)}},
+		UpdatedAtUnix: now.Unix(),
+		Quotas: map[string]usage.Window{
+			"gemini-weekly": {UsedPercentage: 65, ResetsAt: usage.ResetTime{Time: now.Add(48 * time.Hour)}},
+			"claude":        {UsedPercentage: 85, ResetsAt: usage.ResetTime{Time: now.Add(3 * time.Hour)}},
+		},
+		QuotasAtUnix: now.Unix(),
+	}}
+
+	sideLines := Sidebar(l, nil, "a", false, 34, 16)
+	if len(sideLines) != 16 {
+		t.Fatalf("rendered %d lines for 16-line sidebar", len(sideLines))
+	}
+	for _, line := range sideLines {
+		if w := Width(line); w > 34 {
+			t.Errorf("sidebar line exceeds 34 cells (%d): %q", w, line)
+		}
+	}
+	plain := regexp.MustCompile(`\x1b\[[0-9;]*m`).ReplaceAllString(strings.Join(sideLines, "\n"), "")
+	for _, want := range []string{"5h ", "10% ↻", "claude", "85% ↻", "gemini-7d", "65% ↻"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("sidebar lacks %q:\n%s", want, plain)
+		}
+	}
+
+	popup := strings.Join(Popup(l, 120, 12), "\n")
+	for _, want := range []string{"5h", "claude", "85%", "gemini-7d", "65%"} {
+		if !strings.Contains(popup, want) {
+			t.Errorf("popup lacks %q:\n%s", want, popup)
+		}
+	}
+
+	// Many quota buckets on a very short sidebar must never overflow h lines.
+	l.Limits.Quotas["q1"] = usage.Window{UsedPercentage: 10}
+	l.Limits.Quotas["q2"] = usage.Window{UsedPercentage: 20}
+	l.Limits.Quotas["q3"] = usage.Window{UsedPercentage: 30}
+	l.Limits.Quotas["q4"] = usage.Window{UsedPercentage: 40}
+	if short := Sidebar(l, nil, "a", false, 34, 10); len(short) != 10 {
+		t.Errorf("short sidebar rendered %d lines, want 10", len(short))
+	}
+}
+
 func TestAttachByPaneWhenNoSession(t *testing.T) {
 	hooked := pane("%2", "a", "2", "running", "2.1.284", "✳ hooked", 0)
 	hooked.SID = "s2"

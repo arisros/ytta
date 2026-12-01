@@ -124,14 +124,16 @@ func runDescribe() error {
 	return nil
 }
 
-// runStatusLine is Claude's statusLine command. Like a hook it must never get
-// in Claude's way: on any error it prints an empty line. With --wrap64 it
-// records the numbers and then prints what the user's own command prints,
-// given the same input.
+// runStatusLine is the statusLine command for Claude Code and Antigravity CLI.
+// Like a hook it must never get in the agent's way: on any error it prints an
+// empty line. With --wrap64 it records the numbers and then prints what the
+// user's own command prints, given the same input. With --silent it records
+// usage and quota without printing anything.
 func runStatusLine(args []string, stdin io.Reader) {
 	fs := flag.NewFlagSet("statusline", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	wrap64 := fs.String("wrap64", "", "base64 of the status line command to run after recording")
+	silent := fs.Bool("silent", false, "record usage and limits without printing a status line")
 	_ = fs.Parse(args)
 	raw, _ := io.ReadAll(stdin)
 	in, err := usage.Parse(bytes.NewReader(raw))
@@ -144,6 +146,9 @@ func runStatusLine(args []string, stdin io.Reader) {
 		if cmd.Run() != nil {
 			fmt.Println()
 		}
+		return
+	}
+	if *silent {
 		return
 	}
 	if err != nil {
