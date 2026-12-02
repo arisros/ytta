@@ -18,6 +18,8 @@ import (
 // There is no SessionEnd hook; ytta forgets the pane when agy leaves it.
 var Agy = Agent{
 	Name:     "agy",
+	Icon:     "▲",
+	Color:    "75",
 	Map:      mapAgy,
 	Classify: classifyAgy,
 	Evidence: agyLastLine,

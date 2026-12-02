@@ -12,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/arisros/ytta/internal/agent"
 	"github.com/arisros/ytta/internal/machine"
 	"github.com/arisros/ytta/internal/tmux"
 	"github.com/arisros/ytta/internal/usage"
@@ -25,7 +26,7 @@ type Row struct {
 	// Branch is the git branch checked out where the agent works, when a
 	// view has looked it up.
 	Branch string
-	Usage  *usage.Session // nil until the agent has reported usage, which only Claude Code does
+	Usage  *usage.Session // nil until the agent has reported usage
 }
 
 // Attach joins each row to the usage its Claude session reported: by session
@@ -147,13 +148,53 @@ func Filter(rows []Row, filter string, attention bool) []Row {
 	return out
 }
 
-// Tags are the short facts shown in front of a row's name: the agent when it
-// is not Claude Code, and the tool a permission is asked for.
+// AgentName is the row's agent, Claude Code when the hooks predate names.
+func (r Row) AgentName() string {
+	if r.Agent == "" {
+		return "claude"
+	}
+	return r.Agent
+}
+
+// Mark is how the views tell an agent apart: its icon in its color, or its
+// name when it has none. The color ends with the default foreground, not a
+// full reset, so a highlighted row keeps its background.
+func Mark(name string) string {
+	a, ok := agent.For(name)
+	if !ok || a.Icon == "" {
+		return name
+	}
+	if a.Color == "" {
+		return a.Icon
+	}
+	return "\x1b[38;5;" + a.Color + "m" + a.Icon + "\x1b[39m"
+}
+
+func plainMark(name string) string {
+	if a, ok := agent.For(name); ok && a.Icon != "" {
+		return a.Icon
+	}
+	return name
+}
+
+// Heading is the row's name led by its agent's mark, or by "agent · " for an
+// agent without an icon. plain leaves the icon uncolored, for a row drawn in
+// reverse video.
+func (r Row) Heading(plain bool) string {
+	a, ok := agent.For(r.Agent)
+	switch {
+	case !ok || a.Icon == "":
+		return r.AgentName() + " · " + r.Name
+	case plain:
+		return a.Icon + " " + r.Name
+	}
+	return Mark(r.AgentName()) + " " + r.Name
+}
+
+// Tags are the short facts shown in front of a row's name: the tool a
+// permission is asked for.
 func (r Row) Tags() string {
 	var tags []string
-	if r.Agent != "" && r.Agent != "claude" {
-		tags = append(tags, r.Agent)
-	}
 	if _, tool := r.Why(); tool != "" {
 		tags = append(tags, tool)
 	}
@@ -401,35 +442,56 @@ func Bar(pct float64, width int) string {
 	return color + strings.Repeat("▰", full) + "\x1b[90m" + strings.Repeat("▱", width-full) + reset
 }
 
-// Plan is the plan-usage summary; long adds bars and reset times.
-func Plan(l *usage.Limits, now time.Time, long bool) string {
-	if l == nil {
-		return ""
+// LimitsFor keeps the limits of the agents that have a row: an agent that is
+// not running has nothing to say about the work in front of you.
+func LimitsFor(rows []Row, limits []usage.Limits) []usage.Limits {
+	running := map[string]bool{}
+	for _, r := range rows {
+		running[r.AgentName()] = true
 	}
-	part := func(name string, w *usage.Window) string {
-		if w == nil {
-			return ""
+	var out []usage.Limits
+	for _, l := range limits {
+		if running[l.Agent] {
+			out = append(out, l)
 		}
-		s := fmt.Sprintf("%s %.0f%%", name, w.UsedPercentage)
-		if long {
-			s = fmt.Sprintf("%s %s %.0f%%", name, Bar(w.UsedPercentage, 10), w.UsedPercentage)
-			if !w.ResetsAt.IsZero() {
-				s += "\x1b[90m resets " + resetsAt(w.ResetsAt.Time, now) + reset
-			}
-		}
-		return s
-	}
-	var parts []string
-	for _, p := range []string{part("5h", l.FiveHour), part("7d", l.SevenDay)} {
-		if p != "" {
-			parts = append(parts, p)
-		}
-	}
-	out := strings.Join(parts, "   ")
-	if age := now.Sub(time.Unix(l.UpdatedAtUnix, 0)); age > 10*time.Minute {
-		out += "\x1b[90m (" + Age(age) + " ago)" + reset
 	}
 	return out
+}
+
+func stale(l usage.Limits, now time.Time) string {
+	if age := now.Sub(time.Unix(l.UpdatedAtUnix, 0)); age > 10*time.Minute {
+		return "\x1b[90m (" + Age(age) + " ago)" + reset
+	}
+	return ""
+}
+
+// Plan is the limits summary; long adds bars and reset times. With more than
+// one agent, each one's windows start with its mark.
+func Plan(limits []usage.Limits, now time.Time, long bool) string {
+	var groups []string
+	for _, l := range limits {
+		var parts []string
+		for _, w := range l.Windows {
+			s := fmt.Sprintf("%s %.0f%%", w.Label, w.UsedPercentage)
+			if long {
+				s = fmt.Sprintf("%s %s %.0f%%", w.Label, Bar(w.UsedPercentage, 8), w.UsedPercentage)
+				if !w.ResetsAt.IsZero() {
+					s += "\x1b[90m resets " + resetsAt(w.ResetsAt.Time, now) + reset
+				}
+			}
+			parts = append(parts, s)
+		}
+		g := strings.Join(parts, "   ") + stale(l, now)
+		if len(limits) > 1 {
+			mark := Mark(l.Agent)
+			if !long {
+				mark = plainMark(l.Agent)
+			}
+			g = mark + " " + g
+		}
+		groups = append(groups, g)
+	}
+	return strings.Join(groups, "   ")
 }
 
 func resetsAt(t, now time.Time) string {
@@ -452,28 +514,27 @@ func UsageCols(r Row) string {
 		Fit(fmt.Sprintf("$%.2f", r.Usage.CostUSD), 7)
 }
 
-// PlanLines is the sidebar's plan block: one bar per rate-limit window, with
-// the time it resets, fitted to width.
-func PlanLines(l *usage.Limits, now time.Time, width int) []string {
-	if l == nil {
-		return nil
-	}
+// PlanLines is the sidebar's limits block: one bar per window, with the time
+// it resets, fitted to width. With more than one agent each line starts with
+// the agent's mark and the bars get shorter to make room.
+func PlanLines(limits []usage.Limits, now time.Time, width int) []string {
 	var out []string
-	for _, p := range []struct {
-		name string
-		w    *usage.Window
-	}{{"5h", l.FiveHour}, {"7d", l.SevenDay}} {
-		if p.w == nil {
-			continue
+	for _, l := range limits {
+		lead, bar := "", 8
+		if len(limits) > 1 {
+			lead, bar = Mark(l.Agent)+" ", 6
 		}
-		line := fmt.Sprintf("%s %s %3.0f%%", p.name, Bar(p.w.UsedPercentage, 8), p.w.UsedPercentage)
-		if !p.w.ResetsAt.IsZero() {
-			line += "\x1b[90m ↻" + resetsAt(p.w.ResetsAt.Time, now) + reset
+		first := len(out)
+		for _, w := range l.Windows {
+			line := fmt.Sprintf("%s%s %s %3.0f%%", lead, w.Label, Bar(w.UsedPercentage, bar), w.UsedPercentage)
+			if !w.ResetsAt.IsZero() {
+				line += "\x1b[90m ↻" + resetsAt(w.ResetsAt.Time, now) + reset
+			}
+			out = append(out, Fit(line, width))
 		}
-		out = append(out, Fit(line, width))
-	}
-	if len(out) > 0 && now.Sub(time.Unix(l.UpdatedAtUnix, 0)) > 10*time.Minute {
-		out[len(out)-1] = Fit(strings.TrimRight(out[len(out)-1], " ")+"\x1b[90m ("+Age(now.Sub(time.Unix(l.UpdatedAtUnix, 0)))+" ago)"+reset, width)
+		if s := stale(l, now); s != "" && len(out) > first {
+			out[len(out)-1] = Fit(strings.TrimRight(out[len(out)-1], " ")+s, width)
+		}
 	}
 	return out
 }

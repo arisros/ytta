@@ -1,5 +1,6 @@
-// Package usage keeps what Claude Code reports through its statusLine
-// command: per-session context and cost, and the plan's rate limits.
+// Package usage keeps what agents report about their usage: per-session
+// context and cost, and each agent's plan limits. Claude Code reports through
+// its statusLine command, other agents through `ytta usage`.
 //
 // The statusLine input is documented, unlike the transcript files, whose
 // format Claude Code calls internal. Claude runs the command on every status
@@ -13,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -39,8 +41,10 @@ type Input struct {
 	} `json:"rate_limits"`
 }
 
-// Window is one rate-limit window of the plan.
+// Window is one rate-limit window of an agent's plan. Label is what the views
+// call it, such as 5h or 7d.
 type Window struct {
+	Label          string    `json:"label,omitempty"`
 	UsedPercentage float64   `json:"used_percentage"`
 	ResetsAt       ResetTime `json:"resets_at"`
 }
@@ -91,11 +95,43 @@ type Session struct {
 	UpdatedAtUnix int64    `json:"updated_at"`
 }
 
-// Limits is the plan's usage, shared by every session of the account.
+// Limits is one agent's plan usage, shared by every session of its account.
 type Limits struct {
-	FiveHour      *Window `json:"five_hour,omitempty"`
-	SevenDay      *Window `json:"seven_day,omitempty"`
+	Agent         string   `json:"agent"`
+	Windows       []Window `json:"windows"`
+	UpdatedAtUnix int64    `json:"updated_at"`
+}
+
+// legacyLimits is the single limits.json Claude's statusLine wrote before
+// every agent had its own file.
+type legacyLimits struct {
+	FiveHour      *Window `json:"five_hour"`
+	SevenDay      *Window `json:"seven_day"`
 	UpdatedAtUnix int64   `json:"updated_at"`
+}
+
+func (l legacyLimits) limits() Limits {
+	out := Limits{Agent: "claude", UpdatedAtUnix: l.UpdatedAtUnix}
+	for _, w := range []struct {
+		label string
+		w     *Window
+	}{{"5h", l.FiveHour}, {"7d", l.SevenDay}} {
+		if w.w != nil {
+			win := *w.w
+			win.Label = w.label
+			out.Windows = append(out.Windows, win)
+		}
+	}
+	return out
+}
+
+const limitsPrefix = "limits-"
+
+func writeLimits(dir string, l Limits) error {
+	if !validID.MatchString(l.Agent) {
+		return fmt.Errorf("invalid agent %q", l.Agent)
+	}
+	return writeJSON(filepath.Join(dir, limitsPrefix+l.Agent+".json"), l)
 }
 
 // Parse reads one statusLine input.
@@ -132,63 +168,95 @@ func Record(dir string, in Input, pane string, now time.Time) error {
 		}
 	}
 	if in.RateLimits.FiveHour != nil || in.RateLimits.SevenDay != nil {
-		l := Limits{FiveHour: in.RateLimits.FiveHour, SevenDay: in.RateLimits.SevenDay, UpdatedAtUnix: now.Unix()}
-		return writeJSON(filepath.Join(dir, "limits.json"), l)
+		l := legacyLimits{FiveHour: in.RateLimits.FiveHour, SevenDay: in.RateLimits.SevenDay, UpdatedAtUnix: now.Unix()}
+		if err := writeLimits(dir, l.limits()); err != nil {
+			return err
+		}
+		_ = os.Remove(filepath.Join(dir, "limits.json"))
 	}
 	return nil
 }
 
-// Report is what an agent other than Claude Code tells ytta about a
-// session's usage: the same numbers, without Claude's statusLine around them.
+// Report is what an agent other than Claude Code tells ytta: a session's
+// usage, its plan's limits, or both, without Claude's statusLine around them.
+// Limits need Agent, the name the agent's hooks pass to `ytta hook --agent`.
 type Report struct {
-	SessionID string `json:"session_id"`
+	SessionID string   `json:"session_id"`
+	Agent     string   `json:"agent,omitempty"`
+	Limits    []Window `json:"limits,omitempty"`
 	Session
 }
 
 // RecordReport saves a report from the agent running in pane.
 func RecordReport(dir string, r Report, pane string, now time.Time) error {
-	if !validID.MatchString(r.SessionID) {
+	if r.SessionID == "" && len(r.Limits) == 0 {
+		return fmt.Errorf("a report needs a session_id or limits")
+	}
+	if r.SessionID != "" && !validID.MatchString(r.SessionID) {
 		return fmt.Errorf("invalid session id %q", r.SessionID)
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
+	if len(r.Limits) > 0 {
+		if err := writeLimits(dir, Limits{Agent: r.Agent, Windows: r.Limits, UpdatedAtUnix: now.Unix()}); err != nil {
+			return err
+		}
+	}
+	if r.SessionID == "" {
+		return nil
+	}
 	r.Pane, r.UpdatedAtUnix = pane, now.Unix()
 	return writeJSON(filepath.Join(dir, r.SessionID+".json"), r.Session)
 }
 
-// Load reads every session's usage and the latest limits.
-func Load(dir string) (map[string]Session, *Limits) {
+// Load reads every session's usage and each agent's latest limits, sorted by
+// agent.
+func Load(dir string) (map[string]Session, []Limits) {
 	sessions := map[string]Session{}
 	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
-	var limits *Limits
+	byAgent := map[string]Limits{}
 	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			continue
 		}
 		name := strings.TrimSuffix(filepath.Base(f), ".json")
-		if name == "limits" {
-			var l Limits
+		switch {
+		case name == "limits":
+			var l legacyLimits
 			if json.Unmarshal(b, &l) == nil {
-				limits = &l
+				if _, ok := byAgent["claude"]; !ok {
+					byAgent["claude"] = l.limits()
+				}
 			}
-			continue
-		}
-		var s Session
-		if json.Unmarshal(b, &s) == nil {
-			sessions[name] = s
+		case strings.HasPrefix(name, limitsPrefix):
+			var l Limits
+			if json.Unmarshal(b, &l) == nil && l.Agent == strings.TrimPrefix(name, limitsPrefix) && len(l.Windows) > 0 {
+				byAgent[l.Agent] = l
+			}
+		default:
+			var s Session
+			if json.Unmarshal(b, &s) == nil {
+				sessions[name] = s
+			}
 		}
 	}
+	limits := make([]Limits, 0, len(byAgent))
+	for _, l := range byAgent {
+		limits = append(limits, l)
+	}
+	sort.Slice(limits, func(i, j int) bool { return limits[i].Agent < limits[j].Agent })
 	return sessions, limits
 }
 
-// Prune deletes session usage untouched for longer than maxAge.
+// Prune deletes session usage untouched for longer than maxAge. Limits stay:
+// they belong to the account, not to a session.
 func Prune(dir string, maxAge time.Duration) {
 	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
 	cutoff := time.Now().Add(-maxAge)
 	for _, f := range files {
-		if filepath.Base(f) == "limits.json" {
+		if name := filepath.Base(f); name == "limits.json" || strings.HasPrefix(name, limitsPrefix) {
 			continue
 		}
 		if fi, err := os.Stat(f); err == nil && fi.ModTime().Before(cutoff) {

@@ -467,7 +467,7 @@ func TestStatusLineFeedsTheViews(t *testing.T) {
 	if strings.TrimSpace(line) != "Opus 5.5 · ctx 42% · 5h 31% · 7d 12%" {
 		t.Errorf("status line = %q", line)
 	}
-	if out := h.ytta("", "list"); !strings.Contains(out, "plan 5h 31%   7d 12%") {
+	if out := h.ytta("", "list"); !strings.Contains(out, "limits 5h 31%   7d 12%") {
 		t.Errorf("list lacks the plan:\n%s", out)
 	}
 	h.tmux("set-environment", "-g", "YTTA_TMUX_SOCKET", h.socket)
@@ -480,7 +480,7 @@ func TestStatusLineFeedsTheViews(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	for _, want := range []string{"plan", "31%", "42%", "128.0k", "$1.25"} {
+	for _, want := range []string{"limits", "31%", "42%", "128.0k", "$1.25"} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("popup lacks %q:\n%s", want, screen)
 		}
@@ -1376,7 +1376,7 @@ func TestAgyAgent(t *testing.T) {
 			t.Fatalf("after %s: state %q, want %q", s.payload, got, s.state)
 		}
 	}
-	if out := h.ytta("", "list"); !strings.Contains(out, "agy · ") {
+	if out := h.ytta("", "list"); !strings.Contains(out, "▲ ") {
 		t.Errorf("list does not show the agy agent:\n%s", out)
 	}
 	if out := h.ytta("", "events", "--json"); strings.Contains(out, "secret prompt") || strings.Contains(out, "secret-cmd") {

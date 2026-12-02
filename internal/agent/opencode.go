@@ -16,8 +16,10 @@ import (
 // types, not yet from recorded sessions, and ytta reads no opencode
 // screens.
 var OpenCode = Agent{
-	Name: "opencode",
-	Map:  mapOpenCode,
+	Name:  "opencode",
+	Icon:  "⊡",
+	Color: "250",
+	Map:   mapOpenCode,
 }
 
 // OpenCodePlugin is the plugin's source. __YTTA__ stands for the path of the

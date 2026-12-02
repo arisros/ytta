@@ -70,8 +70,8 @@ type List struct {
 	// hit maps a screen line of the last frame to the visible row drawn on
 	// it, which is what a click lands on.
 	hit map[int]int
-	// Limits is the plan's usage, when Claude has reported it.
-	Limits *usage.Limits
+	// Limits are the plan limits the agents have reported, one per agent.
+	Limits []usage.Limits
 	// Now is the clock the views render ages and resets against.
 	Now time.Time
 }
@@ -278,8 +278,8 @@ func (l *List) Handle(k Key) Outcome {
 func Popup(l *List, w, h int) []string {
 	rows := l.Visible()
 	lines := []string{Fit(" "+bold+"agents"+reset+"   "+Summary(Counts(l.All), true), w)}
-	if plan := Plan(l.Limits, l.now(), true); plan != "" {
-		lines = append(lines, Fit(" "+bold+"plan"+reset+"     "+plan, w))
+	if plan := Plan(LimitsFor(l.All, l.Limits), l.now(), true); plan != "" {
+		lines = append(lines, Fit(" "+bold+"limits"+reset+"   "+plan, w))
 	}
 	lines = append(lines, dim+strings.Repeat("─", w)+reset)
 	// " ◆ " + state + age + target + name + ctx + tokens + cost + folder,
@@ -319,7 +319,7 @@ func Popup(l *List, w, h int) []string {
 		l.hit[len(lines)] = i
 		r := rows[i]
 		st := StyleOf(r.State)
-		name := r.Name
+		name := r.Heading(i == l.Cursor)
 		if tags := r.Tags(); tags != "" {
 			name = dim + tags + reset + name
 		}
@@ -399,7 +399,7 @@ func Sidebar(l *List, others []Row, session string, focused bool, w, h int) []st
 	}
 	rows := l.Visible()
 	cur := l.clamp(len(rows))
-	plan := PlanLines(l.Limits, l.now(), w-1)
+	plan := PlanLines(LimitsFor(l.All, l.Limits), l.now(), w-1)
 	body := h - 2 - 3 - len(plan) // header above; plan, other sessions and help below
 	first, last := l.window(rows, cur, focused, body)
 	if first > 0 {
@@ -410,10 +410,7 @@ func Sidebar(l *List, others []Row, session string, focused bool, w, h int) []st
 		l.hit[len(lines)], l.hit[len(lines)+1] = i, i
 		r := rows[i]
 		st := StyleOf(r.State)
-		label := r.Name
-		if r.Agent != "" && r.Agent != "claude" {
-			label = r.Agent + " · " + label
-		}
+		label := r.Heading(false)
 		head := l.marker(r) + st.Color + st.Glyph + reset + " " + Fit(label, w-3)
 		where := filepath.Base(r.Path)
 		if r.Branch != "" {
@@ -430,7 +427,7 @@ func Sidebar(l *List, others []Row, session string, focused bool, w, h int) []st
 		sub := l.marker(r) + dim + "  " + Fit(detail, w-3) + reset
 		switch {
 		case focused && i == cur:
-			head = reverse + " " + st.Glyph + " " + Fit(label, w-3)
+			head = reverse + " " + st.Glyph + " " + Fit(r.Heading(true), w-3)
 		case r.ID == l.Current:
 			head = hereBar + hereBg + st.Color + st.Glyph + reset + hereBg + " " + bold + Fit(label, w-3) + reset
 			sub = hereBar + hereBg + dim + "  " + Fit(detail, w-3) + reset

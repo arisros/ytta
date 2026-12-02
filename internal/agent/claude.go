@@ -13,6 +13,8 @@ import (
 // endings no hook reports, and a process that renames itself to its version.
 var Claude = Agent{
 	Name:     "claude",
+	Icon:     "✻",
+	Color:    "173",
 	Map:      hook.Map,
 	Classify: classifyClaude,
 	Evidence: lastLine,
