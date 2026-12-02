@@ -127,7 +127,7 @@ func runInstall(args []string, add bool) error {
 		fmt.Println("\nPreview only. Repeat with --apply to save.")
 		return nil
 	}
-	if add {
+	if add && t.named {
 		if err := os.MkdirAll(filepath.Dir(*path), 0o755); err != nil {
 			return err
 		}

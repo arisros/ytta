@@ -106,6 +106,15 @@ func TestAddNamedThenRemoveNamedRoundTrips(t *testing.T) {
 	}
 }
 
+func TestRemoveNamedLeavesAFileWithoutItsEntryAlone(t *testing.T) {
+	for _, in := range []string{"", "{\n    \"reminder\": {}\n}\n", `{"reminder":{}}`} {
+		out, err := RemoveNamed([]byte(in), Marker)
+		if err != nil || string(out) != in {
+			t.Errorf("RemoveNamed(%q) = %q, %v", in, out, err)
+		}
+	}
+}
+
 func TestAddNamedRefusesForeignEntryWithSameName(t *testing.T) {
 	foreign := `{"ytta": {"Stop": [{"type": "command", "command": "echo foreign"}]}}`
 	h := Hook{Command: "/opt/ytta hook --agent agy", Timeout: 5}

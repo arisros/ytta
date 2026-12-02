@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -133,7 +134,7 @@ func runDoctor(_ []string) error {
 				cmds, _ := install.NamedCommands(file, install.Marker)
 				gone := goneCommandBinaries(cmds)
 				switch {
-				case strings.Contains(string(file), "hook --record"):
+				case slices.ContainsFunc(cmds, func(c string) bool { return strings.Contains(c, "hook --record") }):
 					check(false, t.title+" hooks", "recorder installed; run ytta install --"+t.name+" --apply for the live hooks")
 				case len(gone) > 0:
 					check(false, t.title+" hooks", "they call "+strings.Join(gone, ", ")+", which is gone; run ytta install --"+t.name+" --apply")

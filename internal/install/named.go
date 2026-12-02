@@ -21,6 +21,9 @@ func AddNamed(settings []byte, name string, flatEvents, toolEvents []string, h H
 	if err != nil {
 		return nil, err
 	}
+	if len(bytes.TrimSpace(cleaned)) == 0 {
+		cleaned = []byte("{}")
+	}
 	root, err := parseObject(cleaned)
 	if err != nil {
 		return nil, err
@@ -47,10 +50,11 @@ func AddNamed(settings []byte, name string, flatEvents, toolEvents []string, h H
 }
 
 // RemoveNamed deletes the top-level named hook entry if ytta owns it, leaving
-// every other key and value untouched.
+// every other key and value untouched. Settings without the entry come back
+// byte for byte.
 func RemoveNamed(settings []byte, name string) ([]byte, error) {
 	if len(bytes.TrimSpace(settings)) == 0 {
-		settings = []byte("{}")
+		return settings, nil
 	}
 	root, err := parseObject(settings)
 	if err != nil {
@@ -58,7 +62,7 @@ func RemoveNamed(settings []byte, name string) ([]byte, error) {
 	}
 	raw, ok := root.get(name)
 	if !ok {
-		return format(root.raw())
+		return settings, nil
 	}
 	if !owned(string(raw)) {
 		return nil, fmt.Errorf("%s already exists and is not owned by %s", name, Marker)
