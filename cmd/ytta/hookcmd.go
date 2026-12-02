@@ -13,6 +13,7 @@ import (
 
 	"github.com/arisros/fate/render"
 
+	"github.com/arisros/ytta/internal/agent"
 	"github.com/arisros/ytta/internal/events"
 	"github.com/arisros/ytta/internal/hook"
 	"github.com/arisros/ytta/internal/install"
@@ -124,19 +125,29 @@ func runDescribe() error {
 	return nil
 }
 
-// runStatusLine is Claude's statusLine command. Like a hook it must never get
-// in Claude's way: on any error it prints an empty line. With --wrap64 it
-// records the numbers and then prints what the user's own command prints,
-// given the same input.
+// runStatusLine is the statusLine command of Claude Code, and of an agent
+// named by --agent. Like a hook it must never get in the agent's way: on any
+// error it prints an empty line. With --wrap64 it records the numbers and
+// then prints what the user's own command prints, given the same input.
+// Another agent keeps its own status line beside ytta's, so for it ytta
+// prints nothing.
 func runStatusLine(args []string, stdin io.Reader) {
 	fs := flag.NewFlagSet("statusline", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	wrap64 := fs.String("wrap64", "", "base64 of the status line command to run after recording")
+	name := fs.String("agent", "claude", "the agent whose status line this is")
 	_ = fs.Parse(args)
+	a, ok := agent.For(*name)
+	if !ok {
+		a = agent.Claude
+	}
 	raw, _ := io.ReadAll(stdin)
 	in, err := usage.Parse(bytes.NewReader(raw))
 	if err == nil {
-		_ = usage.Record(usage.DefaultDir(store.DefaultDir()), in, os.Getenv("TMUX_PANE"), time.Now())
+		_ = usage.Record(usage.DefaultDir(store.DefaultDir()), in, a.Name, os.Getenv("TMUX_PANE"), time.Now())
+	}
+	if a.Name != agent.Claude.Name {
+		return
 	}
 	if original, ok := install.Unwrap(install.WrapFlag + " " + *wrap64); ok && *wrap64 != "" {
 		cmd := exec.Command("sh", "-c", original)

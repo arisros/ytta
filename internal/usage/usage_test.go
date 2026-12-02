@@ -24,13 +24,85 @@ const input = `{
 
 var now = time.Unix(1790700000, 0)
 
+// Recorded from Antigravity CLI 1.5.22's statusLine, with the session id,
+// paths and email replaced.
+const agyInput = `{
+  "cwd": "/Users/someone/work",
+  "session_id": "0db457f2-7048-4408-90ef-000000000000",
+  "conversation_id": "0db457f2-7048-4408-90ef-000000000000",
+  "transcript_path": "/Users/someone/.gemini/antigravity-cli/brain/x/transcript.jsonl",
+  "model": {"id": "Gemini 4 Hydrogen (High)", "display_name": "Gemini 4 Hydrogen (High)", "effort": "high"},
+  "workspace": {"current_dir": "/Users/someone/work", "project_dir": "/Users/someone/work"},
+  "version": "1.5.22",
+  "context_window": {"total_input_tokens": 15096, "total_output_tokens": 53, "context_window_size": 1048576,
+    "used_percentage": 1.439666748046875, "remaining_percentage": 98.56033325195312,
+    "current_usage": {"input_tokens": 10533, "output_tokens": 53, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}},
+  "product": "antigravity",
+  "quota": {"gemini-weekly": {"remaining_fraction": 0.9047216, "reset_time": "2026-12-09T15:27:07Z", "reset_in_seconds": 594699}},
+  "agent_state": "idle",
+  "vcs": {"type": "git"},
+  "cycle_mode": "auto",
+  "plan_tier": "Antigravity Starter Quota",
+  "email": "someone@example.com",
+  "terminal_width": 104
+}`
+
+func TestAgyStatusLine(t *testing.T) {
+	dir := t.TempDir()
+	in, err := Parse(strings.NewReader(agyInput))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Record(dir, in, "agy", "%8", now); err != nil {
+		t.Fatal(err)
+	}
+	sessions, limits := Load(dir)
+	s, ok := sessions["0db457f2-7048-4408-90ef-000000000000"]
+	if !ok || s.Pane != "%8" || s.Model != "Gemini 4 Hydrogen (High)" || s.InputTokens != 15096 || s.ContextUsed == nil || *s.ContextUsed < 1.4 {
+		t.Fatalf("session = %+v", s)
+	}
+	if len(limits) != 1 || limits[0].Agent != "agy" || len(limits[0].Windows) != 1 {
+		t.Fatalf("limits = %+v", limits)
+	}
+	w := limits[0].Windows[0]
+	if w.Label != "7d" || w.UsedPercentage < 9.5 || w.UsedPercentage > 9.6 || w.ResetsAt.UTC().Format(time.RFC3339) != "2026-12-09T15:27:07Z" {
+		t.Errorf("window = %+v", w)
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	for _, f := range files {
+		b, _ := os.ReadFile(f)
+		for _, leak := range []string{"someone", "/Users", "transcript", "Starter"} {
+			if strings.Contains(string(b), leak) {
+				t.Errorf("%s keeps %q: %s", filepath.Base(f), leak, b)
+			}
+		}
+	}
+}
+
+func TestQuotaLabels(t *testing.T) {
+	half := 0.5
+	got := quotaWindows(map[string]Bucket{
+		"gemini-weekly": {RemainingFraction: &half},
+		"3p-weekly":     {RemainingFraction: &half},
+		"gemini-5h":     {RemainingFraction: &half},
+		"off":           {},
+	})
+	var labels []string
+	for _, w := range got {
+		labels = append(labels, w.Label)
+	}
+	if strings.Join(labels, ",") != "3p 7d,gemini-5h,gemini 7d" {
+		t.Errorf("labels = %v", labels)
+	}
+}
+
 func TestRecordAndLoad(t *testing.T) {
 	dir := t.TempDir()
 	in, err := Parse(strings.NewReader(input))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Record(dir, in, "%7", now); err != nil {
+	if err := Record(dir, in, "claude", "%7", now); err != nil {
 		t.Fatal(err)
 	}
 	sessions, limits := Load(dir)
@@ -69,9 +141,9 @@ func TestResetTimeInMilliseconds(t *testing.T) {
 func TestInputWithoutLimitsKeepsTheLastKnown(t *testing.T) {
 	dir := t.TempDir()
 	full, _ := Parse(strings.NewReader(input))
-	_ = Record(dir, full, "%7", now)
+	_ = Record(dir, full, "claude", "%7", now)
 	bare, _ := Parse(strings.NewReader(`{"session_id":"other","model":{"display_name":"Sonnet 5.5"}}`))
-	_ = Record(dir, bare, "", now.Add(time.Minute))
+	_ = Record(dir, bare, "claude", "", now.Add(time.Minute))
 	sessions, limits := Load(dir)
 	if len(sessions) != 2 || len(limits) != 1 || limits[0].Windows[0].UsedPercentage != 31 {
 		t.Errorf("sessions %d, limits %+v", len(sessions), limits)
@@ -85,7 +157,7 @@ func TestReportCarriesAnAgentsLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	full, _ := Parse(strings.NewReader(input))
-	_ = Record(dir, full, "%7", now)
+	_ = Record(dir, full, "claude", "%7", now)
 	sessions, limits := Load(dir)
 	if len(sessions) != 1 || len(limits) != 2 || limits[0].Agent != "agy" || limits[1].Agent != "claude" {
 		t.Fatalf("sessions %v, limits %+v", sessions, limits)
@@ -111,7 +183,7 @@ func TestLegacyLimitsAreClaudes(t *testing.T) {
 		t.Fatalf("limits = %+v", limits)
 	}
 	full, _ := Parse(strings.NewReader(input))
-	_ = Record(dir, full, "%7", now)
+	_ = Record(dir, full, "claude", "%7", now)
 	if _, err := os.Stat(filepath.Join(dir, "limits.json")); !os.IsNotExist(err) {
 		t.Error("the legacy file outlived a new report")
 	}
@@ -120,7 +192,7 @@ func TestLegacyLimitsAreClaudes(t *testing.T) {
 func TestRejectsUnsafeSessionID(t *testing.T) {
 	dir := t.TempDir()
 	in, _ := Parse(strings.NewReader(`{"session_id":"../../evil","model":{"display_name":"x"}}`))
-	_ = Record(dir, in, "%7", now)
+	_ = Record(dir, in, "claude", "%7", now)
 	if files, _ := filepath.Glob(filepath.Join(dir, "*")); len(files) != 0 {
 		t.Errorf("wrote %v", files)
 	}
