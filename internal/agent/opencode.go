@@ -17,7 +17,7 @@ import (
 // screens.
 var OpenCode = Agent{
 	Name:  "opencode",
-	Icon:  "O",
+	Icon:  "⊡",
 	Color: "250",
 	Map:   mapOpenCode,
 }
