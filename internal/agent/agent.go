@@ -18,6 +18,8 @@ type Agent struct {
 	// Icon marks the agent in the views: one terminal cell, never an emoji.
 	// Empty shows the name instead.
 	Icon string
+	// Color is the icon's 256-color index, "" for the terminal's own color.
+	Color string
 	// Map classifies one hook payload. now is unix seconds.
 	Map func(p hook.Payload, now int64) (hook.Action, machine.Event)
 	// Classify reads a screen into a machine.Screen kind, "" when the screen

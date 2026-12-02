@@ -156,22 +156,32 @@ func (r Row) AgentName() string {
 	return r.Agent
 }
 
-// Mark is how the views tell an agent apart: its icon, or its name when it
-// has none.
+// Mark is how the views tell an agent apart: its icon in its color, or its
+// name when it has none. The color ends with the default foreground, not a
+// full reset, so a highlighted row keeps its background.
 func Mark(name string) string {
-	if a, ok := agent.For(name); ok && a.Icon != "" {
+	a, ok := agent.For(name)
+	if !ok || a.Icon == "" {
+		return name
+	}
+	if a.Color == "" {
 		return a.Icon
 	}
-	return name
+	return "\x1b[38;5;" + a.Color + "m" + a.Icon + "\x1b[39m"
 }
 
-// Heading is the row's name led by its agent's icon, or by "agent · " for an
-// agent without one.
-func (r Row) Heading() string {
-	if a, ok := agent.For(r.Agent); ok && a.Icon != "" {
+// Heading is the row's name led by its agent's mark, or by "agent · " for an
+// agent without an icon. plain leaves the icon uncolored, for a row drawn in
+// reverse video.
+func (r Row) Heading(plain bool) string {
+	a, ok := agent.For(r.Agent)
+	switch {
+	case !ok || a.Icon == "":
+		return r.AgentName() + " · " + r.Name
+	case plain:
 		return a.Icon + " " + r.Name
 	}
-	return r.AgentName() + " · " + r.Name
+	return Mark(r.AgentName()) + " " + r.Name
 }
 
 // Tags are the short facts shown in front of a row's name: the tool a

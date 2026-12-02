@@ -319,7 +319,7 @@ func Popup(l *List, w, h int) []string {
 		l.hit[len(lines)] = i
 		r := rows[i]
 		st := StyleOf(r.State)
-		name := r.Heading()
+		name := r.Heading(i == l.Cursor)
 		if tags := r.Tags(); tags != "" {
 			name = dim + tags + reset + name
 		}
@@ -410,7 +410,7 @@ func Sidebar(l *List, others []Row, session string, focused bool, w, h int) []st
 		l.hit[len(lines)], l.hit[len(lines)+1] = i, i
 		r := rows[i]
 		st := StyleOf(r.State)
-		label := r.Heading()
+		label := r.Heading(false)
 		head := l.marker(r) + st.Color + st.Glyph + reset + " " + Fit(label, w-3)
 		where := filepath.Base(r.Path)
 		if r.Branch != "" {
@@ -427,7 +427,7 @@ func Sidebar(l *List, others []Row, session string, focused bool, w, h int) []st
 		sub := l.marker(r) + dim + "  " + Fit(detail, w-3) + reset
 		switch {
 		case focused && i == cur:
-			head = reverse + " " + st.Glyph + " " + Fit(label, w-3)
+			head = reverse + " " + st.Glyph + " " + Fit(r.Heading(true), w-3)
 		case r.ID == l.Current:
 			head = hereBar + hereBg + st.Color + st.Glyph + reset + hereBg + " " + bold + Fit(label, w-3) + reset
 			sub = hereBar + hereBg + dim + "  " + Fit(detail, w-3) + reset

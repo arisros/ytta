@@ -14,6 +14,7 @@ import (
 var Claude = Agent{
 	Name:     "claude",
 	Icon:     "✻",
+	Color:    "173",
 	Map:      hook.Map,
 	Classify: classifyClaude,
 	Evidence: lastLine,
