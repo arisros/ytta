@@ -57,6 +57,11 @@ func runInstall(args []string, add bool) error {
 		if t.others != nil {
 			others = t.others()
 		}
+		if t.statusLine != nil && !*rec {
+			if err := installStatusLine(t, t.statusLine(), add, *apply); err != nil {
+				return err
+			}
+		}
 	}
 	claude := t.name == "claude"
 
@@ -172,6 +177,8 @@ type target struct {
 	// others lists where ytta's plugin for another version of the agent
 	// lives. Install and uninstall remove those ytta wrote.
 	others func() []string
+	// statusLine is the agent's own settings file for ytta's statusLine, apart from its hooks.
+	statusLine func() string
 	// block, when set, makes the target a block of text ytta owns at the end
 	// of the agent's TOML or YAML config. rest is the file without that
 	// block, and args is what the binary is called with.
@@ -272,6 +279,48 @@ func installPlugin(t *target, path string, others []string, before []byte, add, 
 	}
 	fmt.Println("Wrote", path)
 	fmt.Println(t.afterApply)
+	return nil
+}
+
+func installStatusLine(t *target, path string, add, apply bool) error {
+	before, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if !add && len(before) == 0 {
+		return nil
+	}
+	var after []byte
+	if add {
+		bin, err := selfPath()
+		if err != nil {
+			return err
+		}
+		var owned bool
+		if after, owned, err = install.SetStackedStatusLine(before, guarded(bin, "statusline --agent "+t.name)); err != nil {
+			return err
+		}
+		if !owned {
+			fmt.Println("Note: you have your own statusLine in " + path + ", so ytta will not show " + t.title + "'s context and quota.")
+		}
+	} else if after, err = install.RemoveStatusLine(before); err != nil {
+		return err
+	}
+	if string(before) == string(after) {
+		return nil
+	}
+	if !apply {
+		fmt.Printf("Would update %s\n\n", path)
+		printDiff(before, after)
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	if _, err := writeWithBackup(path, before, after); err != nil {
+		return err
+	}
+	fmt.Println("Updated", path)
 	return nil
 }
 
@@ -469,7 +518,8 @@ var targets = []target{
 	{
 		name: "agy", title: "Antigravity CLI", path: homeFile(".gemini", "config", "hooks.json"), timeout: 5, hookArgs: " --agent agy",
 		named: true, flatEvents: agent.AgyFlatEvents, toolEvents: agent.AgyToolEvents,
-		afterApply: "Start a new Antigravity CLI session (or restart running ones) to load the hooks.",
+		statusLine: homeFile(".gemini", "antigravity-cli", "settings.json"),
+		afterApply: "Start a new Antigravity CLI session (or restart running ones) to load the hooks and the statusLine.",
 	},
 }
 

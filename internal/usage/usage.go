@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-// Input is the part of Claude Code's statusLine JSON ytta reads.
+// Input is what ytta reads from Claude Code's or Antigravity CLI's statusLine JSON.
 type Input struct {
 	SessionID string `json:"session_id"`
 	Model     struct {
@@ -39,6 +39,52 @@ type Input struct {
 		FiveHour *Window `json:"five_hour"`
 		SevenDay *Window `json:"seven_day"`
 	} `json:"rate_limits"`
+	Quota map[string]Bucket `json:"quota"`
+}
+
+// Bucket is one of Antigravity CLI's quota buckets.
+type Bucket struct {
+	RemainingFraction *float64  `json:"remaining_fraction"`
+	ResetTime         ResetTime `json:"reset_time"`
+}
+
+var period = map[string]string{"hourly": "1h", "daily": "1d", "weekly": "7d", "monthly": "30d"}
+
+// quotaWindows labels gemini-weekly as 7d, keeping the prefix only when two buckets share a period.
+func quotaWindows(quota map[string]Bucket) []Window {
+	names := make([]string, 0, len(quota))
+	for name, b := range quota {
+		if b.RemainingFraction != nil {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	split := func(name string) (prefix, label string) {
+		i := strings.LastIndexAny(name, "-_")
+		if i < 0 {
+			return "", name
+		}
+		if p, ok := period[name[i+1:]]; ok {
+			return name[:i], p
+		}
+		return "", name
+	}
+	seen := map[string]int{}
+	for _, n := range names {
+		_, l := split(n)
+		seen[l]++
+	}
+	out := make([]Window, 0, len(names))
+	for _, n := range names {
+		prefix, label := split(n)
+		if seen[label] > 1 && prefix != "" {
+			label = prefix + " " + label
+		}
+		used := (1 - *quota[n].RemainingFraction) * 100
+		used = min(max(used, 0), 100)
+		out = append(out, Window{Label: label, UsedPercentage: used, ResetsAt: quota[n].ResetTime})
+	}
+	return out
 }
 
 // Window is one rate-limit window of an agent's plan. Label is what the views
@@ -145,8 +191,8 @@ func Parse(r io.Reader) (Input, error) {
 
 var validID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
-// Record saves the session's usage and, when present, the plan's limits.
-func Record(dir string, in Input, pane string, now time.Time) error {
+// Record saves the session's usage and agent's plan limits.
+func Record(dir string, in Input, agent, pane string, now time.Time) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
@@ -167,11 +213,16 @@ func Record(dir string, in Input, pane string, now time.Time) error {
 			return err
 		}
 	}
-	if in.RateLimits.FiveHour != nil || in.RateLimits.SevenDay != nil {
-		l := legacyLimits{FiveHour: in.RateLimits.FiveHour, SevenDay: in.RateLimits.SevenDay, UpdatedAtUnix: now.Unix()}
-		if err := writeLimits(dir, l.limits()); err != nil {
-			return err
-		}
+	l := legacyLimits{FiveHour: in.RateLimits.FiveHour, SevenDay: in.RateLimits.SevenDay, UpdatedAtUnix: now.Unix()}.limits()
+	l.Agent = agent
+	l.Windows = append(l.Windows, quotaWindows(in.Quota)...)
+	if len(l.Windows) == 0 {
+		return nil
+	}
+	if err := writeLimits(dir, l); err != nil {
+		return err
+	}
+	if agent == "claude" {
 		_ = os.Remove(filepath.Join(dir, "limits.json"))
 	}
 	return nil

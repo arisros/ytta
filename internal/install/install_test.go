@@ -144,6 +144,28 @@ func TestRejectsNonObject(t *testing.T) {
 	}
 }
 
+func TestStackedStatusLineKeepsTheAgentsOwnBar(t *testing.T) {
+	agy := `{"trustedWorkspaces":["/w"]}`
+	cmd := "/p/ytta statusline --agent agy # ytta"
+	out, owned, err := SetStackedStatusLine([]byte(agy), cmd)
+	if err != nil || !owned {
+		t.Fatalf("owned %v, err %v", owned, err)
+	}
+	for _, want := range []string{`"enabled": true`, `"stack_with_default": true`, "--agent agy", "trustedWorkspaces"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("lacks %s:\n%s", want, out)
+		}
+	}
+	back, err := RemoveStatusLine(out)
+	if err != nil || strings.Contains(string(back), "statusLine") || !strings.Contains(string(back), "trustedWorkspaces") {
+		t.Errorf("remove: %v\n%s", err, back)
+	}
+	mine := `{"statusLine":{"type":"command","command":"~/bin/my-line","enabled":true}}`
+	if out, owned, _ := SetStackedStatusLine([]byte(mine), cmd); owned || strings.Contains(string(out), "ytta") {
+		t.Errorf("replaced the user's own status line:\n%s", out)
+	}
+}
+
 func TestStatusLineTakesOnlyAFreeSlot(t *testing.T) {
 	cmd := "/p/ytta/bin/ytta statusline"
 	out, owned, err := SetStatusLine([]byte(settings), cmd)

@@ -1556,3 +1556,65 @@ func TestAgyInstallOwnsOnlyItsEntry(t *testing.T) {
 		t.Errorf("uninstall did not restore the file:\n%s", b)
 	}
 }
+
+func TestAgyStatusLineFeedsTheViews(t *testing.T) {
+	h := newHarness(t)
+	home := t.TempDir()
+	settings := filepath.Join(home, ".gemini", "antigravity-cli", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(settings), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settings, []byte(`{"trustedWorkspaces":["/w"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run := func(stdin string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command(h.bin, args...)
+		cmd.Env = append(h.env(""), "HOME="+home)
+		cmd.Stdin = strings.NewReader(stdin)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("ytta %v: %v\n%s", args, err, out)
+		}
+		return string(out)
+	}
+	run("", "install", "--agy", "--apply")
+	b, _ := os.ReadFile(settings)
+	if !strings.Contains(string(b), "statusline --agent agy") || !strings.Contains(string(b), `"stack_with_default": true`) {
+		t.Fatalf("statusLine not installed:\n%s", b)
+	}
+
+	a := h.tmux("split-window", "-d", "-t", "alpha", "-P", "-F", "#{pane_id}", "sleep 100000")
+	h.eventually(func() bool { return h.opt(a, "pane_current_command") == "sleep" }, "agy stand-in running")
+	hook := exec.Command(h.bin, "hook", "--agent", "agy")
+	hook.Env = h.env(a)
+	hook.Stdin = strings.NewReader(`{"hookEventName":"SessionStart","conversationId":"0db457f2-7048-4408-90ef-000000000000"}`)
+	if out, err := hook.CombinedOutput(); err != nil {
+		t.Fatalf("hook: %v\n%s", err, out)
+	}
+	line := exec.Command(h.bin, "statusline", "--agent", "agy")
+	line.Env = h.env(a)
+	line.Stdin = strings.NewReader(`{"session_id":"0db457f2-7048-4408-90ef-000000000000","cwd":"/Users/someone/w","email":"someone@example.com",
+"model":{"display_name":"Gemini 4 Hydrogen (High)"},
+"context_window":{"total_input_tokens":15096,"total_output_tokens":53,"used_percentage":1.44},
+"quota":{"gemini-weekly":{"remaining_fraction":0.9047216,"reset_time":"2100-01-01T00:00:00Z","reset_in_seconds":594699}}}`)
+	if out, err := line.CombinedOutput(); err != nil || len(out) != 0 {
+		t.Fatalf("statusline for agy must print nothing: %v %q", err, out)
+	}
+	if out := h.ytta("", "list"); !strings.Contains(out, "limits 7d 10%") {
+		t.Errorf("list lacks agy's quota:\n%s", out)
+	}
+	var listed []struct {
+		Usage struct {
+			ContextUsed *float64 `json:"context_used"`
+		} `json:"usage"`
+	}
+	if err := json.Unmarshal([]byte(h.ytta("", "list", "--json", "--filter", "pane:"+a)), &listed); err != nil || len(listed) != 1 || listed[0].Usage.ContextUsed == nil {
+		t.Errorf("agy row lacks its context: %v %+v", err, listed)
+	}
+
+	run("", "uninstall", "--agy", "--apply")
+	if b, _ := os.ReadFile(settings); strings.Contains(string(b), "statusLine") || !strings.Contains(string(b), "trustedWorkspaces") {
+		t.Errorf("uninstall left the statusLine or lost the user's settings:\n%s", b)
+	}
+}

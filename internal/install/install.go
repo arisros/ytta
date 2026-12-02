@@ -317,6 +317,26 @@ func format(b []byte) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
+// SetStackedStatusLine is SetStatusLine that keeps the agent's own bar (Antigravity CLI).
+func SetStackedStatusLine(settings []byte, command string) ([]byte, bool, error) {
+	out, owned, err := SetStatusLine(settings, command)
+	if err != nil || !owned {
+		return out, owned, err
+	}
+	root, err := parseObject(out)
+	if err != nil {
+		return nil, false, err
+	}
+	raw, _ := root.get("statusLine")
+	sl, err := parseObject(raw)
+	if err != nil {
+		return nil, false, err
+	}
+	sl = sl.set("enabled", mustJSON(true)).set("stack_with_default", mustJSON(true))
+	out, err = format(root.set("statusLine", sl.raw()).raw())
+	return out, true, err
+}
+
 // SetStatusLine points Claude's statusLine at command, unless the user has a
 // status line of their own: that one is theirs, and ytta only reads
 // usage when it owns the slot. It reports whether ytta owns it after.
