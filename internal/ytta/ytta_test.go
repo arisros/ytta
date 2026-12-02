@@ -558,7 +558,7 @@ func TestAgyTurn(t *testing.T) {
 		{"PostToolUse", `,"toolCall":{"name":"run_command"}`, machine.Running},
 		{"PreToolUse", `,"toolCall":{"name":"ask_question"}`, machine.Waiting},
 		{"PostToolUse", `,"toolCall":{"name":"ask_question"}`, machine.Running},
-		{"Stop", `,"terminationReason":"NO_TOOL_CALL","fullyIdle":false`, machine.Running},
+		{"Stop", `,"terminationReason":"NO_TOOL_CALL","fullyIdle":false`, machine.Done},
 		{"Stop", `,"terminationReason":"NO_TOOL_CALL","fullyIdle":true`, machine.Done},
 		{"PreInvocation", `,"invocationNum":0`, machine.Running},
 		{"Stop", `,"terminationReason":"USER_CANCELED","fullyIdle":true`, machine.Idle},
@@ -584,6 +584,19 @@ func TestAgyTurn(t *testing.T) {
 	}
 	if got, why := f.state("%10"), f.opts["%10/@ytta_reason"]; got != machine.Waiting || why != "dialog" {
 		t.Errorf("agy dialog on screen: %q %q, want waiting dialog", got, why)
+	}
+}
+
+func TestAgyTurnWithoutStopEndsFromTheFooter(t *testing.T) {
+	f := newFake()
+	d := newYtta(t, f)
+	sendAs(t, d, "agy", "%11", `{"hookEventName":"PreInvocation","conversationId":"a2"}`)
+	f.screen = "  Done, the file is gone.\n────────────────────\n>\n────────────────────\n? for shortcuts   auto · Gemini 4 Hydrogen · high\n"
+	if err := d.Reconcile("%11", "a2", machine.Running); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.state("%11"); got != machine.Idle {
+		t.Errorf("state = %q, want idle", got)
 	}
 }
 

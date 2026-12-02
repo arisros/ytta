@@ -29,7 +29,6 @@ type Payload struct {
 	Source            string          `json:"source"`
 	BackgroundTasks   json.RawMessage `json:"background_tasks"`
 	TerminationReason string          `json:"terminationReason"`
-	FullyIdle         *bool           `json:"fullyIdle"`
 	// Agent names the agent that sent the payload. It comes from the hook
 	// command line (ytta hook --agent), never from the payload.
 	Agent string `json:"-"`

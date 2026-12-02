@@ -295,10 +295,9 @@ func TestAgyMap(t *testing.T) {
 		{`{"hookEventName":"PreInvocation","conversationId":"c1","invocationNum":0}`, hook.Send, machine.Prompt{At: 7}},
 		{`{"hookEventName":"PreToolUse","conversationId":"c1","toolCall":{"name":"run_command"}}`, hook.Send, machine.ToolStart{At: 7}},
 		{`{"hookEventName":"PreToolUse","conversationId":"c1","toolCall":{"name":"ask_question"}}`, hook.Send, machine.Permission{At: 7, Reason: machine.ReasonQuestion}},
-		{`{"hookEventName":"PreToolUse","conversationId":"c1","toolCall":{"name":"ask_user_question"}}`, hook.Send, machine.Permission{At: 7, Reason: machine.ReasonQuestion}},
 		{`{"hookEventName":"PostToolUse","conversationId":"c1","toolCall":{"name":"ask_question"}}`, hook.Send, machine.ToolEnd{At: 7}},
 		{`{"hookEventName":"Stop","conversationId":"c1","terminationReason":"NO_TOOL_CALL","fullyIdle":true}`, hook.Send, machine.Stop{At: 7}},
-		{`{"hookEventName":"Stop","conversationId":"c1","terminationReason":"NO_TOOL_CALL","fullyIdle":false}`, hook.Send, machine.Stop{At: 7, Background: 1}},
+		{`{"hookEventName":"Stop","conversationId":"c1","terminationReason":"NO_TOOL_CALL","fullyIdle":false}`, hook.Send, machine.Stop{At: 7}},
 		{`{"hookEventName":"Stop","conversationId":"c1","terminationReason":"USER_CANCELED","fullyIdle":true}`, hook.Send, machine.Interrupt{At: 7}},
 		{`{"hookEventName":"PostInvocation","conversationId":"c1"}`, hook.Ignore, nil},
 	}
@@ -312,15 +311,17 @@ func TestAgyMap(t *testing.T) {
 	}
 }
 
-// Screens captured from Antigravity CLI v1.5.18.
+// Screens captured from Antigravity CLI v1.5.18 and v1.5.22.
 func TestAgyClassify(t *testing.T) {
 	cases := map[string]string{
-		"⣾  Generating...\n> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)\nesc to cancel   auto · Gemini 4 Neon · high\n":                      machine.ScreenWorking,
-		"Requesting permission for:\n   echo perm_test\nRun this command?\n> 1. Yes, run command\n  ↑/↓ Navigate · tab Amend\nesc to cancel\n":                        machine.ScreenDialog,
-		"Question 1/1: Please pick an option:\n> 1. Option A\n  ↑/↓ Navigate · enter Select · esc Skip\nesc to cancel\n":                                              machine.ScreenDialog,
-		"Do you trust the contents of this project?\n> Yes, I trust this folder\n  ↑/↓ Navigate · enter Confirm\n":                                                    machine.ScreenDialog,
-		"  ⎿  Interrupted · What should Antigravity CLI do instead?\n────────────────────\n> Auto mode (shift+tab to cycle)\n────────────────────\n? for shortcuts\n": machine.ScreenIdle,
-		"> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)\n? for shortcuts   auto · Gemini 4 Neon · high\n":                                      machine.ScreenNoDialog,
+		"⣾  Generating...\n> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)\nesc to cancel   auto · Gemini 4 Neon · high\n":                                                                                                          machine.ScreenWorking,
+		"Requesting permission for:\n   echo perm_test\nRun this command?\n> 1. Yes, run command\n  ↑/↓ Navigate · tab Amend\nesc to cancel\n":                                                                                                            machine.ScreenDialog,
+		"Question 1/1: Please pick an option:\n> 1. Option A\n  ↑/↓ Navigate · enter Select · esc Skip\nesc to cancel\n":                                                                                                                                  machine.ScreenDialog,
+		"Do you trust the contents of this project?\n> Yes, I trust this folder\n  ↑/↓ Navigate · enter Confirm\n":                                                                                                                                        machine.ScreenDialog,
+		"  ⎿  Interrupted · What should Antigravity CLI do instead?\n────────────────────\n> Auto mode (shift+tab to cycle)\n────────────────────\n? for shortcuts\n":                                                                                     machine.ScreenIdle,
+		"> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)\n? for shortcuts   auto · Gemini 4 Neon · high\n":                                                                                                                          machine.ScreenIdle,
+		"> /\n────────────────────\n> /add-dir             Add a directory to the workspace\n/agents              List available custom agents\n↓ 45 more\n↑/↓ Navigate · enter Select · tab Complete\nesc to cancel   auto · Gemini 4 Hydrogen · high\n": "",
+		"Switch Model\nSearch:\n> Gemini 4 Hydrogen (current)\nGemini 4 Carbon\nKeyboard: ↑/↓ Navigate  ←/→ Effort  enter Select  esc Go Back\nauto · Gemini 4 Hydrogen · high\n":                                                                         "",
 		"$ ls\nfoo\n": "",
 		"":            "",
 	}

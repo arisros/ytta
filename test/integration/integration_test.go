@@ -1365,7 +1365,7 @@ func TestAgyAgent(t *testing.T) {
 		{`{"hookEventName":"PostToolUse","conversationId":"agy-1","toolCall":{"name":"run_command"}}`, "running"},
 		{`{"hookEventName":"PreToolUse","conversationId":"agy-1","toolCall":{"name":"ask_question"}}`, "waiting"},
 		{`{"hookEventName":"PostToolUse","conversationId":"agy-1","toolCall":{"name":"ask_question"}}`, "running"},
-		{`{"hookEventName":"Stop","conversationId":"agy-1","terminationReason":"NO_TOOL_CALL","fullyIdle":false}`, "running"},
+		{`{"hookEventName":"Stop","conversationId":"agy-1","terminationReason":"NO_TOOL_CALL","fullyIdle":false}`, "done"},
 		{`{"hookEventName":"Stop","conversationId":"agy-1","terminationReason":"NO_TOOL_CALL","fullyIdle":true}`, "done"},
 		{`{"hookEventName":"PreInvocation","conversationId":"agy-1","invocationNum":0}`, "running"},
 		{`{"hookEventName":"Stop","conversationId":"agy-1","terminationReason":"USER_CANCELED","fullyIdle":true}`, "idle"},
