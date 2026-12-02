@@ -20,8 +20,7 @@ import (
 	"time"
 )
 
-// Input is the part of a statusLine JSON ytta reads: Claude Code's, and
-// Antigravity CLI's, which has the same shape plus quota buckets.
+// Input is what ytta reads from Claude Code's or Antigravity CLI's statusLine JSON.
 type Input struct {
 	SessionID string `json:"session_id"`
 	Model     struct {
@@ -40,7 +39,6 @@ type Input struct {
 		FiveHour *Window `json:"five_hour"`
 		SevenDay *Window `json:"seven_day"`
 	} `json:"rate_limits"`
-	// Quota is Antigravity CLI's buckets by name, such as gemini-weekly.
 	Quota map[string]Bucket `json:"quota"`
 }
 
@@ -52,9 +50,7 @@ type Bucket struct {
 
 var period = map[string]string{"hourly": "1h", "daily": "1d", "weekly": "7d", "monthly": "30d"}
 
-// quotaWindows turns quota buckets into windows. A name ending in a period
-// (gemini-weekly) is labelled by the period alone (7d), with its prefix only
-// when another bucket has the same period.
+// quotaWindows labels gemini-weekly as 7d, keeping the prefix only when two buckets share a period.
 func quotaWindows(quota map[string]Bucket) []Window {
 	names := make([]string, 0, len(quota))
 	for name, b := range quota {
@@ -195,8 +191,7 @@ func Parse(r io.Reader) (Input, error) {
 
 var validID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
-// Record saves the session's usage and, when present, the plan's limits, as
-// those of agent.
+// Record saves the session's usage and agent's plan limits.
 func Record(dir string, in Input, agent, pane string, now time.Time) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err

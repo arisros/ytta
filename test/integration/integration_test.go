@@ -1557,8 +1557,7 @@ func TestAgyInstallOwnsOnlyItsEntry(t *testing.T) {
 	}
 }
 
-// agy's statusLine, installed at its usual place, feeds agy's row and limits.
-// The input is Antigravity CLI 1.5.22's, recorded, with private fields replaced.
+// Input recorded from agy 1.5.22, private fields replaced.
 func TestAgyStatusLineFeedsTheViews(t *testing.T) {
 	h := newHarness(t)
 	home := t.TempDir()

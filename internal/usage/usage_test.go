@@ -24,8 +24,7 @@ const input = `{
 
 var now = time.Unix(1790700000, 0)
 
-// Recorded from Antigravity CLI 1.5.22's statusLine, with the session id,
-// paths and email replaced.
+// Recorded from agy 1.5.22's statusLine, private fields replaced.
 const agyInput = `{
   "cwd": "/Users/someone/work",
   "session_id": "0db457f2-7048-4408-90ef-000000000000",

@@ -177,8 +177,7 @@ type target struct {
 	// others lists where ytta's plugin for another version of the agent
 	// lives. Install and uninstall remove those ytta wrote.
 	others func() []string
-	// statusLine, when set, is the agent's settings file holding a statusLine
-	// apart from its hooks, which ytta stacks beside the agent's own.
+	// statusLine is the agent's own settings file for ytta's statusLine, apart from its hooks.
 	statusLine func() string
 	// block, when set, makes the target a block of text ytta owns at the end
 	// of the agent's TOML or YAML config. rest is the file without that
@@ -283,8 +282,7 @@ func installPlugin(t *target, path string, others []string, before []byte, add, 
 	return nil
 }
 
-// installStatusLine adds or removes ytta's statusLine in the agent's own
-// settings file. A statusLine of the user's own is left alone.
+// installStatusLine adds or removes ytta's statusLine, never touching the user's own.
 func installStatusLine(t *target, path string, add, apply bool) error {
 	before, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {

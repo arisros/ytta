@@ -317,9 +317,7 @@ func format(b []byte) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// SetStackedStatusLine is SetStatusLine for an agent that keeps its own
-// status line and shows ytta's command's output beside it, as Antigravity
-// CLI does with enabled and stack_with_default.
+// SetStackedStatusLine is SetStatusLine that keeps the agent's own bar (Antigravity CLI).
 func SetStackedStatusLine(settings []byte, command string) ([]byte, bool, error) {
 	out, owned, err := SetStatusLine(settings, command)
 	if err != nil || !owned {

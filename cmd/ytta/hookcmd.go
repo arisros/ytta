@@ -125,12 +125,7 @@ func runDescribe() error {
 	return nil
 }
 
-// runStatusLine is the statusLine command of Claude Code, and of an agent
-// named by --agent. Like a hook it must never get in the agent's way: on any
-// error it prints an empty line. With --wrap64 it records the numbers and
-// then prints what the user's own command prints, given the same input.
-// Another agent keeps its own status line beside ytta's, so for it ytta
-// prints nothing.
+// runStatusLine records usage and never fails the agent; only Claude gets a printed line.
 func runStatusLine(args []string, stdin io.Reader) {
 	fs := flag.NewFlagSet("statusline", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
