@@ -7,14 +7,16 @@ import (
 	"github.com/arisros/ytta/internal/machine"
 )
 
-// OpenCode is opencode. It has no hook commands: a plugin file inside
-// opencode listens to its events and runs `ytta hook` for each, with a
-// payload in the shape the other agents send. Unlike them it reports a
-// denied permission, and an aborted turn as an error.
+// OpenCode is opencode. It has no hook commands: a plugin inside opencode
+// listens to its events and runs `ytta hook` for each, with a payload in the
+// shape the other agents send. Unlike them it reports a denied permission,
+// and an aborted turn as an error.
 //
-// The plugin and the mapping come from opencode's plugin API and event
-// types, not yet from recorded sessions, and ytta reads no opencode
-// screens.
+// opencode 1 loads OpenCodePlugin in its own process. opencode 2 runs server
+// plugins in one background server shared by every terminal, so ytta
+// installs OpenCodeTUIPlugin, which runs in each terminal UI and reports the
+// session it shows. The 2.x events were checked by hand on opencode 2.4.3,
+// not yet replayed from recorded sessions; ytta reads no opencode screens.
 var OpenCode = Agent{
 	Name: "opencode",
 	Map:  mapOpenCode,
@@ -25,6 +27,12 @@ var OpenCode = Agent{
 //
 //go:embed opencode-plugin.js
 var OpenCodePlugin string
+
+// OpenCodeTUIPlugin is the terminal UI plugin for opencode 2. __YTTA__
+// stands for the path of the ytta binary.
+//
+//go:embed opencode-tui.js
+var OpenCodeTUIPlugin string
 
 func mapOpenCode(p hook.Payload, now int64) (hook.Action, machine.Event) {
 	switch p.Event {

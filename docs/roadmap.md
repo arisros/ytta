@@ -53,17 +53,17 @@ What ytta set out to do, what is done, and what it will not become. The order wa
 
 Read from each project's source and documentation on 2026-10-02.
 
-| What ytta needs | Claude Code | Codex 0.150+ | Gemini CLI 0.62 | opencode 1.18 |
-|---|---|---|---|---|
-| Mechanism | hooks in `settings.json` | hooks in `~/.codex/hooks.json`, same shape | hooks in `~/.gemini/settings.json`, same shape | a plugin file in `~/.config/opencode/plugins/` |
-| Event names | baseline | identical | different (`BeforeAgent`, `AfterTool`) | different (`session.idle`, `permission.asked`) |
-| Session end | `SessionEnd` | `SessionEnd`, from 0.145 | `SessionEnd` | none on exit; the pane's command changing ends it |
-| Waiting | `PermissionRequest`, `Notification` | `PermissionRequest`, from 0.124 | `Notification` of type `ToolPermission` | `permission.asked`, `question.asked` |
-| A denied permission | no event, read from the screen | no event found | the next `BeforeModel` | `permission.replied` |
-| Interrupt | no event, read from the screen | `Interrupt`, from 0.150 | unknown | `session.error`, then `session.idle` |
-| Background work at the end of a turn | reported by `Stop` | the screen says `background terminal running` | unknown | not found |
-| Process name tmux sees | its version number, or `claude` | `node` when installed from npm | not observed | `opencode`, or `node` from npm |
-| Usage for another program | statusLine JSON | none outside its transcript file | not checked | tokens and cost per message, summed by the plugin and sent through `ytta usage` |
+| What ytta needs | Claude Code | Codex 0.150+ | Gemini CLI 0.62 | opencode 1.18 | opencode 2.4 |
+|---|---|---|---|---|---|
+| Mechanism | hooks in `settings.json` | hooks in `~/.codex/hooks.json`, same shape | hooks in `~/.gemini/settings.json`, same shape | a plugin file in `~/.config/opencode/plugins/` | a terminal UI plugin in `~/.config/opencode/plugins/ytta/tui.js`; server plugins run in one shared server that knows no pane |
+| Event names | baseline | identical | different (`BeforeAgent`, `AfterTool`) | different (`session.idle`, `permission.asked`) | different again (`session.execution.started`, `session.execution.succeeded`), checked by hand on 2.4.3 |
+| Session end | `SessionEnd` | `SessionEnd`, from 0.145 | `SessionEnd` | none on exit; the pane's command changing ends it | the terminal plugin's cleanup, else the pane's command changing |
+| Waiting | `PermissionRequest`, `Notification` | `PermissionRequest`, from 0.124 | `Notification` of type `ToolPermission` | `permission.asked`, `question.asked` | `permission.asked`; `form.created` for questions, not yet seen |
+| A denied permission | no event, read from the screen | no event found | the next `BeforeModel` | `permission.replied` | `permission.replied` |
+| Interrupt | no event, read from the screen | `Interrupt`, from 0.150 | unknown | `session.error`, then `session.idle` | `session.execution.interrupted` |
+| Background work at the end of a turn | reported by `Stop` | the screen says `background terminal running` | unknown | not found | not found |
+| Process name tmux sees | its version number, or `claude` | `node` when installed from npm | not observed | `opencode`, or `node` from npm | `opencode.exe` |
+| Usage for another program | statusLine JSON | none outside its transcript file | not checked | tokens and cost per message, summed by the plugin and sent through `ytta usage` | `session.usage.updated`, sent through `ytta usage` |
 
 Agents added later are listed by row. Read from each project's documentation on 2026-10-04.
 
