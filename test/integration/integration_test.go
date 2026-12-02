@@ -1376,7 +1376,7 @@ func TestAgyAgent(t *testing.T) {
 			t.Fatalf("after %s: state %q, want %q", s.payload, got, s.state)
 		}
 	}
-	if out := h.ytta("", "list"); !strings.Contains(out, "agy · ") {
+	if out := h.ytta("", "list"); !strings.Contains(out, "▲ ") {
 		t.Errorf("list does not show the agy agent:\n%s", out)
 	}
 	if out := h.ytta("", "events", "--json"); strings.Contains(out, "secret prompt") || strings.Contains(out, "secret-cmd") {
