@@ -282,7 +282,6 @@ func installPlugin(t *target, path string, others []string, before []byte, add, 
 	return nil
 }
 
-// installStatusLine adds or removes ytta's statusLine, never touching the user's own.
 func installStatusLine(t *target, path string, add, apply bool) error {
 	before, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {

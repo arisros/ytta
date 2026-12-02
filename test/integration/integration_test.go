@@ -1557,7 +1557,6 @@ func TestAgyInstallOwnsOnlyItsEntry(t *testing.T) {
 	}
 }
 
-// Input recorded from agy 1.5.22, private fields replaced.
 func TestAgyStatusLineFeedsTheViews(t *testing.T) {
 	h := newHarness(t)
 	home := t.TempDir()

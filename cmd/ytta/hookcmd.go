@@ -125,7 +125,6 @@ func runDescribe() error {
 	return nil
 }
 
-// runStatusLine records usage and never fails the agent; only Claude gets a printed line.
 func runStatusLine(args []string, stdin io.Reader) {
 	fs := flag.NewFlagSet("statusline", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
