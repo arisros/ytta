@@ -36,7 +36,7 @@ What ytta set out to do, what is done, and what it will not become. The order wa
 | 8 | Gemini CLI and opencode | Gemini through its hooks, opencode through a plugin file run under test with node |
 | 9 | Scripting | `ytta events --follow` and `ytta wait`, both asleep in `tmux wait-for` between events |
 | 10 | Positioning | the tagline, the compatibility table and the agent guide in [CONTRIBUTING.md](../CONTRIBUTING.md) |
-| 11 | Follow-ups | the selected agent's timeline and session age in the popup; copy and rename; `@ytta-popup-attention`; `started_at`; tokens and cost for opencode through `ytta usage`, which any agent can call |
+| 11 | Follow-ups | the selected agent's timeline and session age in the popup; copy and rename; `@ytta-popup-attention`; `started_at`; tokens and cost for opencode through `ytta usage`, which any agent can call; limits per agent through the same command, and an icon per agent in the views |
 
 ## Left to do
 

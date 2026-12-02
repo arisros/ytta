@@ -170,6 +170,13 @@ func Mark(name string) string {
 	return "\x1b[38;5;" + a.Color + "m" + a.Icon + "\x1b[39m"
 }
 
+func plainMark(name string) string {
+	if a, ok := agent.For(name); ok && a.Icon != "" {
+		return a.Icon
+	}
+	return name
+}
+
 // Heading is the row's name led by its agent's mark, or by "agent · " for an
 // agent without an icon. plain leaves the icon uncolored, for a row drawn in
 // reverse video.
@@ -474,9 +481,13 @@ func Plan(limits []usage.Limits, now time.Time, long bool) string {
 			}
 			parts = append(parts, s)
 		}
-		g := strings.Join(parts, "  ") + stale(l, now)
+		g := strings.Join(parts, "   ") + stale(l, now)
 		if len(limits) > 1 {
-			g = Mark(l.Agent) + " " + g
+			mark := Mark(l.Agent)
+			if !long {
+				mark = plainMark(l.Agent)
+			}
+			g = mark + " " + g
 		}
 		groups = append(groups, g)
 	}

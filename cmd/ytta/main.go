@@ -80,7 +80,7 @@ called by the agents and tmux, not by hand:
   hook [--agent NAME] [--event NAME] [--record]
                                        apply a hook event read from stdin
   statusline                           record usage and plan limits, print Claude's status line
-  usage                                record the usage another agent reports about a session, read from stdin
+  usage                                record the usage or limits another agent reports, read from stdin
   focus <pane>                         the user looked at pane: a done agent becomes idle
   reconcile <pane>                     correct a running or waiting agent from its screen
   sidebar run --session S              the sidebar process itself

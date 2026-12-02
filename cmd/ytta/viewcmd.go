@@ -536,8 +536,8 @@ func runList(args []string) error {
 		enc.SetIndent("", "  ")
 		return enc.Encode(out)
 	}
-	if plan := ui.Plan(limits, time.Now(), false); plan != "" {
-		fmt.Println("plan", plan)
+	if plan := ui.Plan(ui.LimitsFor(rows, limits), time.Now(), false); plan != "" {
+		fmt.Println("limits", plan)
 	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	for _, r := range rows {
@@ -545,7 +545,7 @@ func runList(args []string) error {
 		if r.Reason != "" {
 			state += " (" + r.Reason + ")"
 		}
-		fmt.Fprintf(tw, "%s %s\t%s\t%s\t%s\t%s\t%s\n", ui.Styles[r.State].Glyph, state, ui.Age(r.Age), r.Target(), r.Tags()+r.Name, r.Path, r.Branch)
+		fmt.Fprintf(tw, "%s %s\t%s\t%s\t%s\t%s\t%s\n", ui.Styles[r.State].Glyph, state, ui.Age(r.Age), r.Target(), r.Tags()+r.Heading(true), r.Path, r.Branch)
 	}
 	return tw.Flush()
 }
