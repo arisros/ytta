@@ -357,11 +357,14 @@ func TestUsageColumnsFit(t *testing.T) {
 		pane("%2", "a", "2", "idle", "2.1.284", "✳ without", 0),
 	}, now)
 	rows[0].Usage = &usage.Session{CostUSD: 12.5, InputTokens: 1_200_000, OutputTokens: 30_000, ContextUsed: &ctx}
-	l := &List{All: rows, Now: now, Limits: &usage.Limits{
-		FiveHour:      &usage.Window{UsedPercentage: 85, ResetsAt: usage.ResetTime{Time: now.Add(2 * time.Hour)}},
-		SevenDay:      &usage.Window{UsedPercentage: 12},
+	l := &List{All: rows, Now: now, Limits: []usage.Limits{{
+		Agent: "claude",
+		Windows: []usage.Window{
+			{Label: "5h", UsedPercentage: 85, ResetsAt: usage.ResetTime{Time: now.Add(2 * time.Hour)}},
+			{Label: "7d", UsedPercentage: 12},
+		},
 		UpdatedAtUnix: now.Unix(),
-	}}
+	}}}
 	for _, w := range []int{80, 120, 200} {
 		popup := Popup(l, w, 12)
 		for _, line := range popup {
@@ -381,6 +384,47 @@ func TestUsageColumnsFit(t *testing.T) {
 	if !strings.Contains(plain, "5h ▰▰▰▰▰▰▰▱  85% ↻") || !strings.Contains(plain, "1.0 · ▰▰▱▱▱ 42%") ||
 		strings.Contains(plain, "ctx") || !strings.Contains(plain, "other sessions: none") {
 		t.Errorf("sidebar lacks plan or context:\n%s", side)
+	}
+}
+
+func TestLimitsShowForRunningAgentsOnly(t *testing.T) {
+	claude := pane("%1", "a", "1", "running", "2.1.284", "✳ fix", 0)
+	other := pane("%2", "a", "2", "idle", "kimi", "api", 0)
+	other.Agent, other.Cmd = "kimi", "kimi"
+	limits := []usage.Limits{
+		{Agent: "agy", Windows: []usage.Window{{Label: "7d", UsedPercentage: 11}}, UpdatedAtUnix: now.Unix()},
+		{Agent: "claude", Windows: []usage.Window{{Label: "5h", UsedPercentage: 22}}, UpdatedAtUnix: now.Unix()},
+		{Agent: "kimi", Windows: []usage.Window{{Label: "1d", UsedPercentage: 50}}, UpdatedAtUnix: now.Unix()},
+	}
+	strip := regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
+	alone := &List{All: Agents([]tmux.Pane{claude}, now), Now: now, Limits: limits}
+	side := strip.ReplaceAllString(strings.Join(Sidebar(alone, nil, "a", false, 34, 14), "\n"), "")
+	if !strings.Contains(side, "\n5h ▰▰") && !strings.Contains(side, " 5h ▰▰") || strings.Contains(side, "7d") || strings.Contains(side, "1d") {
+		t.Errorf("one agent: want only Claude's windows, unlabeled:\n%s", side)
+	}
+	if !strings.Contains(side, "✻ fix") {
+		t.Errorf("Claude's row lacks its icon:\n%s", side)
+	}
+
+	both := &List{All: Agents([]tmux.Pane{claude, other}, now), Now: now, Limits: limits}
+	side = strip.ReplaceAllString(strings.Join(Sidebar(both, nil, "a", false, 34, 16), "\n"), "")
+	for _, want := range []string{"✻ 5h ▰", "kimi 1d ▰", "kimi · api"} {
+		if !strings.Contains(side, want) {
+			t.Errorf("two agents: sidebar lacks %q:\n%s", want, side)
+		}
+	}
+	if strings.Contains(side, "7d") {
+		t.Errorf("agy is not running but its limits show:\n%s", side)
+	}
+	popup := strip.ReplaceAllString(strings.Join(Popup(both, 120, 10), "\n"), "")
+	if !strings.Contains(popup, "limits   ✻ 5h") || !strings.Contains(popup, "kimi 1d") {
+		t.Errorf("popup limits row:\n%s", popup)
+	}
+
+	none := &List{All: Agents([]tmux.Pane{other}, now), Now: now}
+	if lines := PlanLines(LimitsFor(none.All, nil), now, 33); len(lines) != 0 {
+		t.Errorf("no limits drew %q", lines)
 	}
 }
 

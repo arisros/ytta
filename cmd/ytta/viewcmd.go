@@ -35,7 +35,7 @@ const minSidebarWidth = 20
 
 // agents lists panes once, forgets agents that have exited, repairs stale
 // busy agents, and lists again only when one of those changed something.
-func agents(d *ytta.Ytta, c tmux.Client, repair bool) ([]tmux.Pane, []ui.Row, *usage.Limits, error) {
+func agents(d *ytta.Ytta, c tmux.Client, repair bool) ([]tmux.Pane, []ui.Row, []usage.Limits, error) {
 	panes, rows, err := listAgents(d, c, repair)
 	if err != nil {
 		return nil, nil, nil, err
