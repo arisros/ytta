@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1000,6 +1001,7 @@ func TestOpenCodePlugin(t *testing.T) {
 	if err != nil {
 		t.Skip("node not available to run the opencode plugin")
 	}
+	t.Setenv("YTTA_OPENCODE_VERSION", "1.3.13")
 	h := newHarness(t)
 	dir := t.TempDir()
 	plugin := filepath.Join(dir, "plugins", "ytta.js")
@@ -1134,6 +1136,154 @@ await ev("session.idle", { sessionID: main })
 	h.ytta("", "uninstall", "--opencode", "--apply", "--settings", plugin)
 	if _, err := os.Stat(plugin); !os.IsNotExist(err) {
 		t.Errorf("uninstall left the plugin: %v", err)
+	}
+}
+
+// opencode 2's terminal plugin runs under node here with a stand-in for the
+// context opencode passes it: the session on screen and the event stream.
+// The events are the ones opencode 2.4.3 sent in a session checked by hand.
+func TestOpenCodeTUIPlugin(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not available to run the opencode plugin")
+	}
+	t.Setenv("YTTA_OPENCODE_VERSION", "opencode v2.4.3")
+	h := newHarness(t)
+	dir := t.TempDir()
+	plugin := filepath.Join(dir, "plugins", "ytta", "tui.js")
+	h.ytta("", "install", "--opencode", "--apply", "--settings", plugin)
+	src, err := os.ReadFile(plugin)
+	if err != nil || !strings.Contains(string(src), "ctx.ui.router.current()") {
+		t.Fatalf("terminal plugin not written: %v\n%s", err, src)
+	}
+	module := filepath.Join(dir, "tui.mjs")
+	if err := os.WriteFile(module, src, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := h.tmux("split-window", "-d", "-t", "alpha", "-P", "-F", "#{pane_id}", "sleep 100000")
+	h.eventually(func() bool { return h.opt(a, "pane_current_command") == "sleep" }, "opencode stand-in running")
+
+	// One plugin instance, as in an opencode terminal. The driver runs each
+	// step's events when a line arrives on stdin, waits for the plugin's
+	// queue to drain, and prints a line back.
+	steps := []string{
+		``,
+		`ev("session.execution.started", { sessionID: main })
+ev("session.tool.called", { sessionID: main })
+ev("permission.asked", { id: "per_1", sessionID: main, action: "edit" })`,
+		`ev("permission.replied", { sessionID: main })
+ev("session.tool.success", { sessionID: main })
+ev("session.execution.started", { sessionID: "ses_other" })
+ev("session.usage.updated", { sessionID: main, cost: 0.03, tokens: { input: 1000, output: 200, reasoning: 10, cache: { read: 100, write: 0 } } })
+ev("session.execution.succeeded", { sessionID: main })`,
+		`ev("session.execution.started", { sessionID: main })
+ev("session.execution.interrupted", { sessionID: main, reason: "user" })`,
+		`route = { type: "home" }
+ev("session.execution.started", { sessionID: main })`,
+	}
+	var body strings.Builder
+	for i, s := range steps {
+		fmt.Fprintf(&body, "await next()\n%s\nawait drain()\nconsole.log(\"step %d\")\n", s, i)
+	}
+	script := `import { createInterface } from "node:readline"
+const m = await import(process.argv[2])
+const handlers = {}
+let route = { type: "session", sessionID: "ses_main" }
+const ctx = {
+  ui: { router: { current: () => route } },
+  data: { on: (type, fn) => { (handlers[type] ??= []).push(fn) } },
+}
+const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]()
+const next = () => lines.next()
+const drain = () => new Promise((r) => setTimeout(r, 300))
+const ev = (type, data) => (handlers[type] ?? []).forEach((fn) => fn({ type, data }))
+const main = "ses_main"
+m.default.setup(ctx)
+` + body.String() + "process.exit(0)\n"
+	driver := filepath.Join(dir, "driver.mjs")
+	if err := os.WriteFile(driver, []byte(script), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(node, driver, module)
+	cmd.Env = h.env(a)
+	in, _ := cmd.StdinPipe()
+	outPipe, _ := cmd.StdoutPipe()
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cmd.Wait() }()
+	out := bufio.NewScanner(outPipe)
+	step := func() {
+		t.Helper()
+		if _, err := io.WriteString(in, "\n"); err != nil || !out.Scan() {
+			t.Fatalf("driver stopped: %v", err)
+		}
+	}
+	state := func() string { return h.opt(a, "@ytta_state") }
+
+	step()
+	if got := state(); got != "idle" {
+		t.Fatalf("a session on screen: %q, want idle", got)
+	}
+	step()
+	if got, why := state(), h.opt(a, "@ytta_reason"); got != "waiting" || why != "permission edit" {
+		t.Fatalf("after permission.asked: %q %q, want waiting for edit", got, why)
+	}
+	step()
+	if got := state(); got != "done" {
+		t.Fatalf("after session.execution.succeeded: %q, want done (another session's events must not count)", got)
+	}
+	var listed []struct {
+		Usage struct {
+			CostUSD      float64 `json:"cost_usd"`
+			InputTokens  int64   `json:"input_tokens"`
+			OutputTokens int64   `json:"output_tokens"`
+		} `json:"usage"`
+	}
+	if err := json.Unmarshal([]byte(h.ytta("", "list", "--json", "--filter", "pane:"+a)), &listed); err != nil || len(listed) != 1 {
+		t.Fatalf("list: %v %v", err, listed)
+	}
+	if u := listed[0].Usage; u.CostUSD != 0.03 || u.InputTokens != 1100 || u.OutputTokens != 210 {
+		t.Errorf("usage = %+v, want $0.03, 1100 in, 210 out", u)
+	}
+	step()
+	if got := state(); got != "idle" {
+		t.Fatalf("after Esc: %q, want idle", got)
+	}
+	step()
+	if got := state(); got != "idle" {
+		t.Errorf("a session not on screen moved the pane: %q", got)
+	}
+
+	h.ytta("", "uninstall", "--opencode", "--apply", "--settings", plugin)
+	if _, err := os.Stat(filepath.Dir(plugin)); !os.IsNotExist(err) {
+		t.Errorf("uninstall left ytta's plugin folder: %v", err)
+	}
+
+	// At the usual place, the 1.x plugin opencode 2 fails to load goes, and a
+	// plugin of someone else's beside it stays.
+	config := t.TempDir()
+	plugins := filepath.Join(config, "opencode", "plugins")
+	if err := os.MkdirAll(plugins, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old, mine := filepath.Join(plugins, "ytta.js"), filepath.Join(plugins, "mine.js")
+	_ = os.WriteFile(old, []byte("// ytta: the 1.x plugin\n"), 0o600)
+	_ = os.WriteFile(mine, []byte("export default {}\n"), 0o600)
+	install := exec.Command(h.bin, "install", "--opencode", "--apply")
+	install.Env = append(h.env(""), "XDG_CONFIG_HOME="+config)
+	if out, err := install.CombinedOutput(); err != nil {
+		t.Fatalf("install: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Errorf("the 1.x plugin is still there: %v", err)
+	}
+	if _, err := os.Stat(mine); err != nil {
+		t.Errorf("another plugin was touched: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(plugins, "ytta", "tui.js")); err != nil {
+		t.Errorf("the terminal plugin is missing: %v", err)
 	}
 }
 

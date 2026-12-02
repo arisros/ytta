@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -11,7 +12,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/arisros/ytta/internal/agent"
@@ -48,8 +51,12 @@ func runInstall(args []string, add bool) error {
 	if t == nil {
 		return errors.New("name the agent: " + targetFlags())
 	}
+	var others []string
 	if *path == "" {
 		*path = t.path()
+		if t.others != nil {
+			others = t.others()
+		}
 	}
 	claude := t.name == "claude"
 
@@ -59,7 +66,7 @@ func runInstall(args []string, add bool) error {
 	}
 	var after []byte
 	if t.plugin != nil {
-		return installPlugin(t, *path, before, add, *rec, *apply)
+		return installPlugin(t, *path, others, before, add, *rec, *apply)
 	}
 	if t.block == nil && install.HasLegacy(before) {
 		fmt.Println("Note: removing the entries " + install.LegacyMarker + " left behind; their binary is gone.")
@@ -162,6 +169,9 @@ type target struct {
 	// instead of hook entries merged into the agent's settings. record asks
 	// for the recorder in place of the live hooks.
 	plugin func(bin string, record bool) []byte
+	// others lists where ytta's plugin for another version of the agent
+	// lives. Install and uninstall remove those ytta wrote.
+	others func() []string
 	// block, when set, makes the target a block of text ytta owns at the end
 	// of the agent's TOML or YAML config. rest is the file without that
 	// block, and args is what the binary is called with.
@@ -217,11 +227,15 @@ func installBlock(t *target, before []byte, add, record bool) ([]byte, error) {
 	return install.AddBlock(before, body), nil
 }
 
-// installPlugin writes or removes a plugin file. ytta owns the whole
-// file, and never touches one it did not write.
-func installPlugin(t *target, path string, before []byte, add, record, apply bool) error {
+// installPlugin writes or removes a plugin file, and removes ytta's plugins
+// at others. ytta owns the whole file, and never touches one it did not
+// write.
+func installPlugin(t *target, path string, others []string, before []byte, add, record, apply bool) error {
 	if before != nil && !strings.Contains(string(before), install.Marker) {
 		return fmt.Errorf("%s is not ytta's plugin; move it away first", path)
+	}
+	if err := removeOtherPlugins(others, apply); err != nil {
+		return err
 	}
 	var after []byte
 	if add {
@@ -244,7 +258,7 @@ func installPlugin(t *target, path string, before []byte, add, record, apply boo
 		return nil
 	}
 	if !add {
-		if err := os.Remove(path); err != nil {
+		if err := removePlugin(path); err != nil {
 			return err
 		}
 		fmt.Println("Removed", path)
@@ -261,12 +275,95 @@ func installPlugin(t *target, path string, before []byte, add, record, apply boo
 	return nil
 }
 
+// removeOtherPlugins removes each of paths that ytta wrote, and leaves any
+// other file alone.
+func removeOtherPlugins(paths []string, apply bool) error {
+	for _, p := range paths {
+		b, err := os.ReadFile(p)
+		if err != nil || !strings.Contains(string(b), install.Marker) {
+			continue
+		}
+		if !apply {
+			fmt.Println("Would remove", p)
+			continue
+		}
+		if err := removePlugin(p); err != nil {
+			return err
+		}
+		fmt.Println("Removed", p)
+	}
+	return nil
+}
+
+// removePlugin deletes a plugin file, and its folder when that folder is
+// ytta's own and now empty.
+func removePlugin(path string) error {
+	if err := os.Remove(path); err != nil {
+		return err
+	}
+	if dir := filepath.Dir(path); filepath.Base(dir) == install.Marker {
+		_ = os.Remove(dir)
+	}
+	return nil
+}
+
 func geminiSettingsPath() string {
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".gemini", "settings.json")
 }
 
-func opencodePluginPath() string { return configFile("opencode", "plugins", "ytta.js") }
+func opencodePluginPath() string {
+	if opencodeV2() {
+		return opencodeTUIPath()
+	}
+	return opencodeV1Path()
+}
+
+func opencodeV1Path() string { return configFile("opencode", "plugins", "ytta.js") }
+
+func opencodeTUIPath() string { return configFile("opencode", "plugins", "ytta", "tui.js") }
+
+func opencodeOtherPath() []string {
+	if opencodeV2() {
+		return []string{opencodeV1Path()}
+	}
+	return []string{opencodeTUIPath()}
+}
+
+func opencodeSource(bin string, _ bool) []byte {
+	if opencodeV2() {
+		return pluginSource(agent.OpenCodeTUIPlugin, bin)
+	}
+	return pluginSource(agent.OpenCodePlugin, bin)
+}
+
+// opencodeV2 reports whether the opencode to install for is 2 or newer, whose
+// plugins of the 1.x shape fail to load. YTTA_OPENCODE_VERSION overrides the
+// opencode on PATH; an unknown version counts as the current major, 2.
+var opencodeV2 = sync.OnceValue(func() bool {
+	v := os.Getenv("YTTA_OPENCODE_VERSION")
+	if v == "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		out, _ := exec.CommandContext(ctx, "opencode", "--version").Output()
+		v = string(out)
+	}
+	major := majorVersion(v)
+	return major == 0 || major >= 2
+})
+
+// majorVersion reads the major number of "opencode v2.4.3", "1.3.13" and the
+// like, 0 when there is none.
+func majorVersion(s string) int {
+	for _, f := range strings.Fields(s) {
+		f = strings.TrimPrefix(f, "v")
+		head, _, _ := strings.Cut(f, ".")
+		if n, err := strconv.Atoi(head); err == nil {
+			return n
+		}
+	}
+	return 0
+}
 
 func kiloPluginPath() string { return configFile("kilo", "plugin", "ytta.js") }
 
@@ -312,10 +409,10 @@ var targets = []target{
 			"allow that variable in Gemini's settings.",
 	},
 	{
-		name: "opencode", title: "opencode", path: opencodePluginPath,
-		plugin:     func(bin string, _ bool) []byte { return pluginSource(agent.OpenCodePlugin, bin) },
+		name: "opencode", title: "opencode", path: opencodePluginPath, others: opencodeOtherPath,
+		plugin:     opencodeSource,
 		binary:     pluginBinary,
-		afterApply: "Restart opencode to load the plugin. It reports sessions of an opencode started in a tmux pane, not ones reached with opencode attach.",
+		afterApply: "Restart opencode to load the plugin. Each opencode terminal in a tmux pane reports the session it shows.",
 	},
 	{
 		name: "copilot", title: "Copilot CLI", path: copilotHooksPath, plugin: copilotHooks,

@@ -12,6 +12,14 @@ import (
 	"github.com/arisros/ytta/internal/install"
 )
 
+func TestMajorVersion(t *testing.T) {
+	for in, want := range map[string]int{"opencode v2.4.3\n": 2, "1.3.13": 1, "v10.0": 10, "": 0, "opencode dev": 0} {
+		if got := majorVersion(in); got != want {
+			t.Errorf("majorVersion(%q) = %d, want %d", in, got, want)
+		}
+	}
+}
+
 func TestUsageListsEveryCommand(t *testing.T) {
 	for name := range commands {
 		if !strings.Contains(usageText, "\n  "+name) {
