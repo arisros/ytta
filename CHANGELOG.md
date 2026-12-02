@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.7.0](https://github.com/arisros/ytta/compare/v0.6.0...v0.7.0) (2026-12-02)
+
+
+### Added
+
+* **install:** show agy's context and quota from its statusLine ([#48](https://github.com/arisros/ytta/issues/48)) ([4b18002](https://github.com/arisros/ytta/commit/4b180023f5a67b3ea2a608187cb727dca06db9ae))
+* track Antigravity CLI (agy) ([#43](https://github.com/arisros/ytta/issues/43)) ([28e4ffd](https://github.com/arisros/ytta/commit/28e4ffd62172b2deb40fc56c868dee67b9122163))
+* **ui:** show usage limits and an icon for every agent, not only Claude ([#45](https://github.com/arisros/ytta/issues/45)) ([841d48e](https://github.com/arisros/ytta/commit/841d48e47141a1f8e1f2d105339254d9bbd37ae8))
+
+
+### Fixed
+
+* **install:** track opencode 2 from each terminal it runs in ([#46](https://github.com/arisros/ytta/issues/46)) ([00c7cff](https://github.com/arisros/ytta/commit/00c7cff416a84645679b23999e724f377852434e))
+
 ## [0.6.0](https://github.com/arisros/ytta/compare/v0.5.3...v0.6.0) (2026-11-07)
 
 
