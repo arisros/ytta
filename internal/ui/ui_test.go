@@ -58,6 +58,8 @@ func TestFit(t *testing.T) {
 		{"abcdef", 4, "abc…"},
 		{"日本語", 4, "日… "}, // a wide rune cannot be split, so one cell of padding
 		{"\x1b[31mred\x1b[0m", 5, "\x1b[31mred\x1b[0m  "},
+		{"\x1b]8;;https://x\x1b\\link\x1b]8;;\x1b\\", 6, "\x1b]8;;https://x\x1b\\link\x1b]8;;\x1b\\  "},
+		{"\x1b]0;title\x07ab", 3, "\x1b]0;title\x07ab "},
 		{"x", 0, ""},
 	}
 	for _, c := range cases {

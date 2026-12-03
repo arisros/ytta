@@ -384,7 +384,7 @@ func previewLines(l *List, w, n int) []string {
 		screen = screen[len(screen)-room:]
 	}
 	for _, line := range screen {
-		out = append(out, Fit(" "+strings.ReplaceAll(line, "\t", " "), w))
+		out = append(out, Fit(" \x1b[38;5;239m▎"+reset+" "+strings.ReplaceAll(line, "\t", " ")+reset, w)+reset)
 	}
 	for len(out) < n {
 		out = append(out, "")
@@ -562,12 +562,10 @@ func footer(l *List, w int, help string) string {
 	return Fit(lead+hints(help), w)
 }
 
-// key is a key's chip in the footer, so what can be pressed stands out from what it does.
 func key(k string) string {
 	return "\x1b[1;30;41m " + k + " " + reset
 }
 
-// hints turns "enter jump · p send" into key chips, each followed by what it does.
 func hints(help string) string {
 	var out []string
 	for item := range strings.SplitSeq(help, " · ") {
@@ -580,7 +578,6 @@ func hints(help string) string {
 	return strings.Join(out, "  ")
 }
 
-// field is a footer prompt: its key, a hint, then the text typed so far in an input box.
 func field(name, hint, text string, w int) string {
 	s := " " + key(name) + " "
 	if hint != "" {
