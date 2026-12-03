@@ -167,7 +167,7 @@ type editorPane struct {
 
 func findEditor(c tmux.Client, window string) (editorPane, bool) {
 	out, err := c.Run("list-panes", "-t", window, "-F",
-		"#{pane_id}\t#{@ytta_editor}\t#{@ytta_editor_sock}\t#{@ytta_followed}\t#{@ytta_editor_own}\t#{pane_current_command}\t#{@porter_nvim}\t#{pane_pid}")
+		"#{pane_id}\t#{@ytta_editor}\t#{@ytta_editor_sock}\t#{@ytta_followed}\t#{@ytta_editor_own}\t#{pane_current_command}\t#{@ytta_porter_nvim}\t#{pane_pid}")
 	if err != nil {
 		return editorPane{}, false
 	}
@@ -394,7 +394,7 @@ func Open(kind, file string, line int) []string {
 }
 
 const revealLua = `(function(A) local f, l, lb, move, full = A[1], A[2], A[3], A[4] == 1, A[5]; ` +
-	`local ok, p = pcall(require, "porter"); if ok and p.on_edit then return p.on_edit({file = f, line = l, agent = lb, label = full, move = move}) end; ` +
+	`local ok, p = pcall(require, "ytta_porter"); if ok and p.on_edit then return p.on_edit({file = f, line = l, agent = lb, label = full, move = move}) end; ` +
 	`local item = {{filename = f, lnum = l, text = full}}; local id = vim.g.ytta_qf_id; ` +
 	`if id and vim.fn.getqflist({id = id}).id == id then vim.fn.setqflist({}, "a", {id = id, items = item}) ` +
 	`else vim.fn.setqflist({}, " ", {title = "ytta edits", items = item}); vim.g.ytta_qf_id = vim.fn.getqflist({id = 0}).id end; ` +

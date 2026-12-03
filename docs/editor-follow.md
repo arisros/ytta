@@ -36,7 +36,7 @@ flowchart TB
   A["agent edits a file"] -->|"PostToolUse, hook ytta installed"| H["ytta hook: state as today"]
   H -->|"edit tool and follow on: stdin"| F["ytta follow: path, line, label"]
   F --> W{"editor in this window?"}
-  W -->|"ytta-porter nvim"| P["RPC: porter.on_edit(file, line, label)"]
+  W -->|"ytta-porter nvim"| P["RPC: ytta_porter.on_edit(edit)"]
   W -->|"none, or another editor"| S["open or replace the editor pane at file:line"]
 ```
 
@@ -62,7 +62,7 @@ Detected once, then saved in the state directory, so detection runs only on the 
 | Editor | Open at line | Reuse a running one |
 |---|---|---|
 | nvim with ytta-porter | RPC | yes, with labels and the review list |
-| nvim without it | `+N file` | yes, through its `--listen` socket |
+| nvim without it | `+N file` | yes: one ytta opened, or one already open in the window, found by its server socket |
 | vim | `+N file` | only with `+clientserver`; otherwise replace the pane's file |
 | helix | `file:N` | no remote API; replace the pane |
 | micro, kak, nano | `+N file` | replace the pane |
@@ -78,20 +78,18 @@ New options, documented in the README Options table and checked by `ytta doctor`
 
 ## 3. ytta-porter.nvim
 
-Rename `arisros/porter.nvim` to `arisros/ytta-porter.nvim`. GitHub redirects the old URL; the Lua module and `:Porter` commands keep their names, so lazy specs keep working.
+`arisros/porter.nvim` becomes `arisros/ytta-porter.nvim`, renamed throughout: module `ytta_porter`, command `:YttaPorter`, Claude plugin `ytta-porter@ytta-porter`, tmux options `@ytta-porter-*` and `@ytta_porter_*`. It had no users outside its author, so nothing keeps the old names.
 
-| Concern | porter today | ytta-porter |
+| Concern | porter before | ytta-porter |
 |---|---|---|
 | Finding agents | `is_claude_cmd`, Claude only | `ytta list --json`: every agent and its state |
 | Sending a prompt | `paste-buffer` + Enter | `ytta send`, live agents only |
-| Following edits | its own Claude hook | `porter.on_edit` called by `ytta follow` |
-| Agent state | none | statusline item from `ytta events --follow`, e.g. `billing: needs permission` |
-| Review | none | a list per agent (file, line, label, time) in quickfix, in memory |
-| Coach mode | PreToolUse deny | stays in the plugin. ytta's hook never changes what an agent does, so `guard` cannot move |
+| Starting an agent | `claude "prompt"` | the agent picked once and saved (`:YttaPorter agent`); the prompt as an argument where the agent takes one, else `ytta send` after ytta sees the session begin |
+| Following edits | its own Claude hook | `ytta_porter.on_edit({file, line, agent, label, move})` called by `ytta follow`; ytta adopts the nvim announcing `@ytta_porter_nvim` |
+| Review | none | `:YttaPorter edits [agent]`: every reported edit in quickfix, in memory |
+| Coach mode | PreToolUse deny | stays in the plugin, Claude only. ytta's hook never changes what an agent does, so `guard` cannot move |
 
-Which agent `:Porter ask/do` talks to: the followed agent of the window, else a picker. The choice is remembered per nvim and changed with `:Porter target` (a key in the lazy spec).
-
-The Claude plugin `porter@porter` keeps only the coach `guard` hook; its `follow` hooks are removed once ytta follow ships, so a file is never opened twice. Until then `ytta follow` stands down in a window whose nvim announces porter's old socket option.
+The Claude plugin keeps only the coach `guard` hook, so a file is never opened twice.
 
 ## 4. Steps
 
@@ -100,7 +98,7 @@ The Claude plugin `porter@porter` keeps only the coach `guard` hook; its `follow
 | 0 | ytta | fork cost measured; edit payloads read from live Antigravity 1.5.23 (`edit_file`, `write_file`: `toolCall.args.Path`) and opencode 2.4.3 (`session.tool.called` input `path`, `session.tool.success` `metadata.files` with a patch) sessions (done); Codex, Gemini and the rest still to record | an extractor test per agent from the recorded shape |
 | 1 | ytta | done: `ytta follow` for Claude into nvim and the generic editors, one editor per window, labels, no jump while typing | `TestFollow*` on private servers; `make perf` has an edit case |
 | 2 | ytta | done: detection, saved choice, `e` picker in the popup footer, `ytta doctor` line | picker uses the footer's key chip and the ytta chip highlight |
-| 3 | ytta-porter | rename, `ytta list/send`, `on_edit`, review list, statusline | porter's own follow hook removed |
+| 3 | ytta-porter | rename, `ytta list/send`, choosing the agent to start, `on_edit`, review list (arisros/ytta-porter.nvim#3); a statusline item later | porter's own follow hook removed |
 | 4 | ytta | done: the last focused agent (`@ytta_followed`, set by a tmux-only focus hook) moves the cursor; every edit goes to a `ytta edits` quickfix list | `TestFollowMovesAnOpenNvim` with two agents in one window |
 | 5 | ytta | the other agents, one per PR, each from a recording | README Agents table has a Follow column |
 
