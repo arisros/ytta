@@ -10,7 +10,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -54,7 +56,11 @@ func newHarness(t *testing.T) *harness {
 	if _, err := exec.LookPath("tmux"); err != nil {
 		t.Skip("tmux not installed")
 	}
-	dir := t.TempDir()
+	// Not t.TempDir: its cleanup fails when a ytta still exiting writes a log after kill-server.
+	dir, err := os.MkdirTemp("", "ytta-state-")
+	if err != nil {
+		t.Fatal(err)
+	}
 	h := &harness{
 		t:      t,
 		socket: fmt.Sprintf("ytta-test-%d-%d", os.Getpid(), rand.Int()),
@@ -66,8 +72,18 @@ func newHarness(t *testing.T) *harness {
 	h.tmux("-f", "/dev/null", "new-session", "-d", "-s", "alpha", "-x", "240", "-y", "70", "sleep 100000")
 	sock := h.tmux("display-message", "-p", "#{socket_path}")
 	t.Cleanup(func() {
+		pids, _ := exec.Command("tmux", "-L", h.socket, "list-panes", "-a", "-F", "#{pane_pid}").Output()
+		server, _ := exec.Command("tmux", "-L", h.socket, "display-message", "-p", "#{pid}").Output()
 		_ = exec.Command("tmux", "-L", h.socket, "kill-server").Run()
 		_ = os.Remove(sock)
+		waitGone(strings.Fields(string(pids) + " " + string(server)))
+		for range 20 {
+			if os.RemoveAll(dir) == nil {
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Errorf("state dir %s outlived the test", dir)
 	})
 	// Jobs started by this server's hooks inherit its global environment.
 	h.tmux("set-environment", "-g", "YTTA_STATE_DIR", h.state)
@@ -154,6 +170,20 @@ func (h *harness) agent(target string) string {
 
 func (h *harness) opt(target, name string) string {
 	return h.tmux("display-message", "-p", "-t", target, "#{"+name+"}")
+}
+
+// waitGone waits up to 3s for the processes to exit.
+func waitGone(pids []string) {
+	deadline := time.Now().Add(3 * time.Second)
+	for _, s := range pids {
+		pid, err := strconv.Atoi(s)
+		if err != nil {
+			continue
+		}
+		for time.Now().Before(deadline) && syscall.Kill(pid, 0) == nil {
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
 }
 
 func (h *harness) eventually(ok func() bool, what string) {
