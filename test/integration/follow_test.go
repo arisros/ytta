@@ -99,13 +99,25 @@ func TestFollowMovesAnOpenNvim(t *testing.T) {
 		return strings.TrimSpace(string(got))
 	}
 	at := `expand('%:t') .. ':' .. line('.')`
+	ed := h.tmux("list-panes", "-t", a, "-f", "#{@ytta_editor}", "-F", "#{pane_id}")
+	if header := h.opt(ed, "E:@ytta_pane_header"); !strings.Contains(header, "✎ nvim · following ✻") {
+		t.Errorf("editor pane header: %q", header)
+	}
+	h.eventually(func() bool { return strings.Contains(nv("&l:winbar"), "one.go:1") }, "the label in the winbar of a fresh nvim")
+
 	h.hook(a, "PostToolUse", editPayload(two, "func C() {"))
 	h.eventually(func() bool { return nv(at) == "two.go:4" }, "nvim moved to two.go:4")
+	h.eventually(func() bool { return strings.Contains(nv("&l:winbar"), "two.go:4") }, "the winbar follows the jump")
+
+	nv(`setline(1, 'package b')`)
+	h.hook(a, "PostToolUse", editPayload(two, "func C() {"))
+	h.eventually(func() bool { return strings.Contains(nv("&l:winbar"), "⚠") }, "a warning when the agent changed a file with unsaved edits")
+	nv(`execute('edit!')`)
 
 	b := h.agent("alpha")
 	h.hook(b, "SessionStart", `,"source":"startup"`)
 	h.hook(b, "PostToolUse", editPayload(one, "func C() {"))
-	h.eventually(func() bool { return nv(`len(getqflist())`) == "2" }, "the second agent's edit in the quickfix list")
+	h.eventually(func() bool { return nv(`len(getqflist())`) == "4" }, "the second agent's edit in the quickfix list")
 	if got := nv(at); got != "two.go:4" {
 		t.Fatalf("an agent not followed moved the cursor to %s", got)
 	}

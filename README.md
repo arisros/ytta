@@ -155,7 +155,7 @@ The screen is only trusted for Claude's explicit markers (its dialogs, the spinn
 | `y` | copy the agent's last 2000 lines to the tmux paste buffer and the clipboard | the same |
 | `r`, name, Enter | label the agent; an empty name gives it back its own title | the same |
 | `x` then `y` | kill the agent's pane | kill the agent's pane |
-| `E`, ← →, Enter | pick the editor for editor follow | |
+| `e`, ← →, Enter | pick the editor for editor follow | |
 | `q`, Esc | close | close the sidebar |
 
 A filter is words that must all match somewhere in the row, or `field:word` for one field: `state:waiting`, `reason:permission`, `agent:codex`, `session:work`, `branch:feat`, `path:`, `name:`, `window:`, `pane:`. Within a state the agent that changed last comes first. The branch is read from the repository's own files, so no `git` process runs.
@@ -182,7 +182,7 @@ To review what an agent changes as it changes it, `prefix F` in the agent's pane
 
 With several agents in a window, only the one you focused last moves the cursor. The others' edits go to a quickfix list titled `ytta edits` (`:copen`), which also keeps every jump, so you can review what each agent touched.
 
-The editor is `@ytta-editor` when set, else the one running in most of your panes, else `$VISUAL` or `$EDITOR`, else the first of `nvim`, `hx`, `vim`, `micro`, `kak`, `nano`, `emacs` that is installed. The choice is saved; `E` in the popup or `ytta follow editor hx` changes it. nvim is moved in place and never while you type; other editors open once and later edits show as a message. An nvim ytta opened quits when the window's last agent ends, unless it has unsaved changes. Claude Code only for now.
+The editor is `@ytta-editor` when set, else the one running in most of your panes, else `$VISUAL` or `$EDITOR`, else the first of `nvim`, `hx`, `vim`, `micro`, `kak`, `nano`, `emacs` that is installed. The choice is saved; `e` in the popup or `ytta follow editor hx` changes it. nvim is moved in place and never while you type, and its winbar names the agent and the line; when an agent changes a file you have unsaved edits in, the winbar turns red and says how to resolve it. Other editors open once and later edits show as a message. The editor pane's border reads `✎ nvim · following ✻ name`. An nvim ytta opened quits when the window's last agent ends, unless it has unsaved changes. Claude Code only for now.
 
 The sidebar keeps its place as the full-height left column: it follows you to other windows, comes back after `swap-pane`, `rotate-window` or a layout change, restores its width when squeezed, and leaves a window once it is the only pane left.
 

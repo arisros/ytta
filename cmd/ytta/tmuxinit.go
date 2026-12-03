@@ -61,8 +61,10 @@ func paneHeaderFormat() string {
 	}
 	style := `#{?#{==:#{@ytta_state},waiting},#[fill=red bg=red fg=brightwhite],#[fill=` + bg + ` bg=` + bg + ` fg=black]}`
 	glyph := `#{?#{==:#{@ytta_state},waiting},◆,#{?#{==:#{@ytta_state},done},✔,#{?#{==:#{@ytta_state},running},●,○}}}`
-	return `#{?#{&&:#{E:@ytta_alive},#{@ytta_agent}},` + style +
-		`#{?pane_active,#[bold],} ` + glyph + ` ` + mark + ` · #{b:pane_current_path} ,}`
+	editor := `#[fill=colour236 bg=colour236 fg=colour250]#{?pane_active,#[bold],} ✎ #{pane_current_command} · ` +
+		`#{?#{@ytta_editor_for},following #{@ytta_editor_for},ytta follow} `
+	return `#{?#{@ytta_editor},` + editor + `,#{?#{&&:#{E:@ytta_alive},#{@ytta_agent}},` + style +
+		`#{?pane_active,#[bold],} ` + glyph + ` ` + mark + ` · #{b:pane_current_path} ,}}`
 }
 
 func windowIconFormat(running string) string {

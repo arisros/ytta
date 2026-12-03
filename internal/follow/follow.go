@@ -193,8 +193,15 @@ func Run(c tmux.Client, root string, req Request) error {
 	line := Line(req.File, req.Needle)
 	label := Label(*me)
 	followed := Followed(rows, me.WindowID, ed.followed, me.ID)
+	var sets [][]string
 	if followed != ed.followed {
-		_, _ = c.Run("set-option", "-w", "-t", me.ID, "@ytta_followed", followed)
+		sets = append(sets, []string{"set-option", "-w", "-t", me.ID, "@ytta_followed", followed})
+	}
+	if found {
+		sets = append(sets, []string{"set-option", "-p", "-t", ed.id, "@ytta_editor_for", heading(rows, followed)})
+	}
+	if len(sets) > 0 {
+		_ = c.Batch(sets)
 	}
 	if found {
 		if ed.kind == "nvim" {
@@ -207,7 +214,16 @@ func Run(c tmux.Client, root string, req Request) error {
 	if cmd == "" {
 		return errors.New("no terminal editor found; set @ytta-editor")
 	}
-	return spawn(c, root, *me, cmd, req.File, line)
+	return spawn(c, root, *me, cmd, req.File, line, label)
+}
+
+func heading(rows []ui.Row, pane string) string {
+	for _, r := range rows {
+		if r.ID == pane {
+			return r.Heading(true)
+		}
+	}
+	return ""
 }
 
 func closeEditor(c tmux.Client, panes []tmux.Pane, rows []ui.Row, pane string) error {
@@ -232,7 +248,7 @@ func closeEditor(c tmux.Client, panes []tmux.Pane, rows []ui.Row, pane string) e
 	return remote(ed.sock, "--remote-send", `<C-\><C-n>:qa<CR>`)
 }
 
-func spawn(c tmux.Client, root string, me ui.Row, cmd, file string, line int) error {
+func spawn(c tmux.Client, root string, me ui.Row, cmd, file string, line int, label string) error {
 	args := strings.Fields(cmd)
 	kind := Kind(cmd)
 	sock := ""
@@ -242,7 +258,8 @@ func spawn(c tmux.Client, root string, me ui.Row, cmd, file string, line int) er
 		}
 		sock = filepath.Join(dir(root), "nvim-"+strings.TrimPrefix(me.WindowID, "@")+".sock")
 		_ = os.Remove(sock)
-		args = append(args, "--listen", sock, "--cmd", "set shortmess+=A", "-c", "set autoread")
+		args = append(args, "--listen", sock, "--cmd", "set shortmess+=A", "-c", "set autoread",
+			"-c", "lua "+revealLua+"({"+luaStr(file)+", "+strconv.Itoa(line)+", "+luaStr(label)+", 1})")
 	}
 	args = append(args, Open(kind, file, line)...)
 	size, _ := c.Run("show-options", "-gqv", "@ytta-editor-size")
@@ -258,6 +275,7 @@ func spawn(c tmux.Client, root string, me ui.Row, cmd, file string, line int) er
 	return c.Batch([][]string{
 		{"set-option", "-p", "-t", id, "@ytta_editor", kind},
 		{"set-option", "-p", "-t", id, "@ytta_editor_sock", sock},
+		{"set-option", "-p", "-t", id, "@ytta_editor_for", me.Heading(true)},
 	})
 }
 
@@ -295,20 +313,30 @@ const revealLua = `(function(A) local f, l, lb, move = A[1], A[2], A[3], A[4] ==
 	`local item = {{filename = f, lnum = l, text = lb}}; local id = vim.g.ytta_qf_id; ` +
 	`if id and vim.fn.getqflist({id = id}).id == id then vim.fn.setqflist({}, "a", {id = id, items = item}) ` +
 	`else vim.fn.setqflist({}, " ", {title = "ytta edits", items = item}); vim.g.ytta_qf_id = vim.fn.getqflist({id = 0}).id end; ` +
-	`local function say(tail) local m = lb .. "  " .. vim.fn.fnamemodify(f, ":~:.") .. ":" .. l .. tail; ` +
-	`vim.api.nvim_echo({{vim.fn.strcharpart(m, 0, vim.v.echospace - 1)}}, false, {}) end; ` +
+	`vim.api.nvim_set_hl(0, "YttaFollow", {default = true, link = "WinBar"}); ` +
+	`vim.api.nvim_set_hl(0, "YttaConflict", {default = true, ctermfg = 15, ctermbg = 1, fg = "#ffffff", bg = "#cc3333", bold = true}); ` +
 	`vim.cmd("silent! checktime"); ` +
-	`if not move or vim.api.nvim_get_mode().mode:match("^[iRc]") then say("  (quickfix)") return 0 end; ` +
-	`vim.cmd("silent! drop " .. vim.fn.fnameescape(f)); ` +
-	`pcall(vim.api.nvim_win_set_cursor, 0, {l, 0}); vim.cmd("normal! zz"); ` +
-	`say(""); return 0 end)(_A)`
+	`local b = vim.fn.bufnr(f); local clash = b > 0 and vim.bo[b].modified; ` +
+	`local typing = vim.api.nvim_get_mode().mode:match("^[iRc]") ~= nil; ` +
+	`if move and not typing then vim.cmd("silent! drop " .. vim.fn.fnameescape(f)); ` +
+	`pcall(vim.api.nvim_win_set_cursor, 0, {l, 0}); vim.cmd("normal! zz") end; ` +
+	`local where = vim.fn.fnamemodify(f, ":~:.") .. ":" .. l; local text, hl = " " .. lb .. "  " .. where, "YttaFollow"; ` +
+	`if clash then text, hl = " ⚠ " .. lb .. " changed " .. where .. " on disk and your edits are unsaved: :e! takes theirs, :w! keeps yours", "YttaConflict" ` +
+	`elseif not move then text = text .. "  · queued, :copen" ` +
+	`elseif typing then text = text .. "  · not moved while you type, :copen" end; ` +
+	`vim.wo[vim.api.nvim_get_current_win()].winbar = "%#" .. hl .. "#" .. (text:gsub("%%", "%%%%")); ` +
+	`return 0 end)`
 
 func reveal(file string, line int, label string, move bool) string {
 	m := "0"
 	if move {
 		m = "1"
 	}
-	return "luaeval(" + vimStr(revealLua) + ", [" + vimStr(file) + ", " + strconv.Itoa(line) + ", " + vimStr(label) + ", " + m + "])"
+	return "luaeval(" + vimStr(revealLua+"(_A)") + ", [" + vimStr(file) + ", " + strconv.Itoa(line) + ", " + vimStr(label) + ", " + m + "])"
+}
+
+func luaStr(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\r", `\r`).Replace(s) + `"`
 }
 
 func vimStr(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }

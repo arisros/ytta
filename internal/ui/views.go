@@ -298,7 +298,7 @@ func (l *List) Handle(k Key) Outcome {
 		if _, ok := l.Selected(); ok {
 			return Copy
 		}
-	case k.Rune == 'E':
+	case k.Rune == 'e' || k.Rune == 'E':
 		return Editors
 	case k.Rune >= '1' && k.Rune <= '9':
 		if r, ok := l.Selected(); ok && r.State == machine.Waiting && l.previewing() {
@@ -384,7 +384,7 @@ func Popup(l *List, w, h int) []string {
 	if shown > 0 {
 		lines = append(lines, previewLines(l, w, shown)...)
 	}
-	lines = append(lines, panel(footerBg, footer(l, w, "enter jump · / filter · a attention · p send · 1-9 answer · i interrupt · s seen · y copy · r rename · x kill · E editor · q close"), w))
+	lines = append(lines, panel(footerBg, footer(l, w, "enter jump · / filter · a attention · p send · 1-9 answer · i interrupt · s seen · y copy · r rename · x kill · e editor · q close"), w))
 	return lines
 }
 

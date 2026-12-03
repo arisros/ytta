@@ -70,7 +70,7 @@ func runDoctor(_ []string) error {
 		if follow.Wanted(store.Root(), "") {
 			state = "on for every pane"
 		}
-		check(found || state == "off", "editor follow "+state, "editor "+ed+"; change it with E in the popup or ytta follow editor")
+		check(found || state == "off", "editor follow "+state, "editor "+ed+"; change it with e in the popup or ytta follow editor")
 	}
 	if sound, _ := c.Run("show-options", "-gqv", "@ytta-sound"); strings.TrimSpace(sound) != "off" {
 		player, _ := c.Run("show-options", "-gqv", "@ytta-sound-command")

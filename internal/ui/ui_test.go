@@ -805,8 +805,10 @@ func TestResetsAtLeadsWithTheHour(t *testing.T) {
 
 func TestEditorPicker(t *testing.T) {
 	l := &List{All: Agents([]tmux.Pane{pane("%1", "a", "1", "running", "2.1.284", "fix", 0)}, now), Now: now}
-	if o := l.Handle(Key{Rune: 'E'}); o != Editors {
-		t.Fatalf("E = %v, want Editors", o)
+	for _, r := range "eE" {
+		if o := l.Handle(Key{Rune: r}); o != Editors {
+			t.Fatalf("%c = %v, want Editors", r, o)
+		}
 	}
 	l.PickEditor([]string{"nvim", "hx", "vim"}, "hx")
 	foot := Popup(l, 120, 10)[9]

@@ -130,6 +130,12 @@ func TestChoices(t *testing.T) {
 	}
 }
 
+func TestLuaStr(t *testing.T) {
+	if got := luaStr("a \"b\" \\c\nd ✻"); got != `"a \"b\" \\c\nd ✻"` {
+		t.Errorf("luaStr = %s", got)
+	}
+}
+
 func TestRevealQuotes(t *testing.T) {
 	got := reveal("/r/it's.go", 3, "✻ bob's fix · claude", true)
 	for _, want := range []string{"'/r/it''s.go'", "'✻ bob''s fix · claude', 1])", ", 3, "} {

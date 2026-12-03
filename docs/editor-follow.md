@@ -57,7 +57,7 @@ Detected once, then saved in the state directory, so detection runs only on the 
 3. `$VISUAL`, then `$EDITOR`
 4. the first installed of `nvim`, `hx`, `vim`, `micro`, `kak`, `nano`
 
-`E` inside the popup opens a picker in the popup's style (the ytta chip, red key chips, the current choice highlighted) listing the editors found, and saves the choice. It is a popup key, not a prefix key, so it shadows no tmux default.
+`e` (or `E`) inside the popup opens a picker in the popup's style (the ytta chip, red key chips, the current choice highlighted) listing the editors found, and saves the choice. It is a popup key, not a prefix key, so it shadows no tmux default.
 
 | Editor | Open at line | Reuse a running one |
 |---|---|---|
@@ -99,7 +99,7 @@ The Claude plugin `porter@porter` keeps only the coach `guard` hook; its `follow
 |---|---|---|---|
 | 0 | ytta | fork cost measured (done); recorded edit payloads for Codex, Gemini, opencode | fixtures pass the leak scanner |
 | 1 | ytta | done: `ytta follow` for Claude into nvim and the generic editors, one editor per window, labels, no jump while typing | `TestFollow*` on private servers; `make perf` has an edit case |
-| 2 | ytta | done: detection, saved choice, `E` picker in the popup footer, `ytta doctor` line | picker uses the footer's key chip and the ytta chip highlight |
+| 2 | ytta | done: detection, saved choice, `e` picker in the popup footer, `ytta doctor` line | picker uses the footer's key chip and the ytta chip highlight |
 | 3 | ytta-porter | rename, `ytta list/send`, `on_edit`, review list, statusline | porter's own follow hook removed |
 | 4 | ytta | done: the last focused agent (`@ytta_followed`, set by a tmux-only focus hook) moves the cursor; every edit goes to a `ytta edits` quickfix list | `TestFollowMovesAnOpenNvim` with two agents in one window |
 | 5 | ytta | the other agents, one per PR, each from a recording | README Agents table has a Follow column |
