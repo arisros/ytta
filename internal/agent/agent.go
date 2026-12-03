@@ -31,6 +31,8 @@ type Agent struct {
 	// sessions that were running before the hooks were installed. Nil when
 	// the process name says nothing, as for an agent started through node.
 	Detect func(command string) bool
+	// Edit reads the edited file from a raw payload; nil until the agent's edits are recorded.
+	Edit func(raw []byte) (EditTarget, bool)
 }
 
 // All lists the agents, Claude first: it is the default.

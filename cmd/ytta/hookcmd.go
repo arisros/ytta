@@ -57,8 +57,12 @@ func runHook(args []string, stdin io.Reader) error {
 			err = record.Append(record.DefaultDir(), e)
 		}
 	} else {
+		var raw []byte
 		var p hook.Payload
-		if p, err = hook.Decode(stdin); err == nil {
+		if raw, err = io.ReadAll(stdin); err == nil {
+			p, err = hook.Decode(bytes.NewReader(raw))
+		}
+		if err == nil {
 			p.Agent = *name
 			if p.Event == "" {
 				p.Event = *event
@@ -66,6 +70,9 @@ func runHook(args []string, stdin io.Reader) error {
 			var d *ytta.Ytta
 			if d, _, err = newYtta(); err == nil {
 				err = d.Hook(p, pane)
+			}
+			if ferr := startFollow(raw, p, pane); ferr != nil {
+				fmt.Fprintln(os.Stderr, "ytta follow:", ferr)
 			}
 		}
 	}

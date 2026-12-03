@@ -1,6 +1,6 @@
 # Editor follow and ytta-porter
 
-Status: proposal, nothing built yet.
+Status: step 1 and detection built for Claude Code; the rest proposed.
 
 ## Problem
 
@@ -23,7 +23,8 @@ Priority: performance first, then UI and DX. Where the two conflict, the faster 
 |---|---|
 | Nothing private is kept | the edited path and line are read from the payload and handed straight to the editor (exec argv or nvim RPC). Never written to the store, `events.jsonl`, `views.log`, a pane option or a `run-shell` string. The review list lives in nvim's memory, not on disk |
 | No daemon | the work runs in a short lived `ytta follow` process started by the hook, which exits once the editor has the file |
-| Hook budget | `ytta hook` checks the tool name first. Only an edit tool starts `ytta follow` (payload on its stdin), detached, so the state change path and its one tmux call are unchanged. `make perf` must still pass |
+| Hook budget | `ytta hook` checks the tool name first. Only an edit tool, with follow on, starts `ytta follow` detached, and hands it the path and line (not the payload) on a pipe. The state change path and its one tmux call are unchanged. `make perf` must still pass |
+| No extra tmux call | whether follow is on is a file in the state directory, so the hook checks it with one `stat`. `tmux-init` writes it from `@ytta-editor-follow`, and the toggle key rewrites it |
 | Only a live agent is typed into | follow never types into an agent pane |
 
 `internal/hook/hook.go` says tool arguments are never decoded. That doc comment changes to: the edit target (path and line) is decoded for follow, used once, and never kept.
@@ -70,10 +71,10 @@ New options, documented in the README Options table and checked by `ytta doctor`
 
 | Option | Default | Does |
 |---|---|---|
-| `@ytta-follow` | `off` | `on` opens edited files; also settable per pane |
+| `@ytta-editor-follow` | `off` | `on` opens edited files in every pane; `@ytta_follow` was taken by the sidebar |
 | `@ytta-editor` | detected | the editor command |
 | `@ytta-editor-size` | `50%` | the editor pane's width |
-| `@ytta-key-follow` | `F` | toggle follow for this pane; `""` leaves it unbound |
+| `@ytta-follow-key` | `F` | toggle follow for this pane, named like `@ytta-popup-key`; `""` leaves it unbound |
 
 ## 3. ytta-porter.nvim
 
@@ -96,9 +97,9 @@ The Claude plugin `porter@porter` keeps only the coach `guard` hook; its `follow
 
 | Step | Repo | Delivers | Done when |
 |---|---|---|---|
-| 0 | ytta | recorded edit payloads for Claude, Codex, Gemini, opencode; fork cost measured | fixtures pass the leak scanner; perf numbers in the PR |
-| 1 | ytta | `ytta follow` for Claude into nvim and the generic editors, one editor per window, `@ytta-follow`, labels | integration test on a private server opens the file at the line |
-| 2 | ytta | editor detection, saved choice, picker key, `ytta doctor` check | picker matches the popup's look |
+| 0 | ytta | fork cost measured (done); recorded edit payloads for Codex, Gemini, opencode | fixtures pass the leak scanner |
+| 1 | ytta | done: `ytta follow` for Claude into nvim and the generic editors, one editor per window, labels, no jump while typing | `TestFollow*` on private servers; `make perf` has an edit case |
+| 2 | ytta | detection and saved choice (done); the popup picker, `ytta doctor` check | picker matches the popup's look |
 | 3 | ytta-porter | rename, `ytta list/send`, `on_edit`, review list, statusline | porter's own follow hook removed |
 | 4 | ytta | followed agent, queue for the others, no jump while typing | two agents in one window never fight over the cursor |
 | 5 | ytta | the other agents, one per PR, each from a recording | README Agents table has a Follow column |
@@ -106,4 +107,4 @@ The Claude plugin `porter@porter` keeps only the coach `guard` hook; its `follow
 ## Open questions
 
 - Line for agents whose edit is a patch (Codex `apply_patch`): the first hunk's new line, checked against the file.
-- Whether starting a detached process from the hook keeps p50 inside the budget at 120 panes, or follow needs its own hook entry per agent.
+- Measured on an M-series Mac at 120 panes: an edit with follow on costs p50 6.3 ms, p95 7.9 ms, against 5.0 and 6.9 for a hook with no state change (budget 8 and 15). Follow off adds one file read. Edits fired back to back with no pause pile up `ytta follow` processes on the tmux server and reach p50 14 ms; real agents edit seconds apart.

@@ -175,6 +175,12 @@ ytta events --follow --json | jq -r 'select(.to == "waiting") | .pane'   # every
 
 ytta only types into a pane whose agent is still running: tmux checks that in the same call that sends, so a pane that fell back to a shell never receives a prompt as a command. The same actions work from a script with `ytta send <pane> <text>`, `ytta interrupt <pane>` and `ytta rename <pane> <name>`.
 
+### Editor follow
+
+To review what an agent changes as it changes it, `prefix F` in the agent's pane (or `ytta follow on` for every pane) opens each file it edits in an editor beside it, at the changed line. A window gets one editor, shared by all its agents; each jump says which agent, session and branch made it.
+
+The editor is `@ytta-editor` when set, else the one running in most of your panes, else `$VISUAL` or `$EDITOR`, else the first of `nvim`, `hx`, `vim`, `micro`, `kak`, `nano`, `emacs` that is installed. The choice is saved; `ytta follow editor hx` changes it. nvim is moved in place and never while you type; other editors open once and later edits show as a message. An nvim ytta opened quits when the window's last agent ends, unless it has unsaved changes. Claude Code only for now.
+
 The sidebar keeps its place as the full-height left column: it follows you to other windows, comes back after `swap-pane`, `rotate-window` or a layout change, restores its width when squeezed, and leaves a window once it is the only pane left.
 
 ## Agents
@@ -244,6 +250,10 @@ Set them before tpm loads the plugin.
 | `@ytta-popup-key` | `a` | popup key (prefix table) |
 | `@ytta-sidebar-key` | `e` | sidebar toggle |
 | `@ytta-sidebar-width` | `34` | sidebar width in columns |
+| `@ytta-follow-key` | `F` | editor follow toggle for the current pane; `""` leaves it unbound |
+| `@ytta-editor-follow` | `off` | `on` follows edits in every pane when tmux starts |
+| `@ytta-editor` | detected | the editor command for editor follow |
+| `@ytta-editor-size` | `50%` | the editor pane's width |
 | `@ytta-popup-attention` | `off` | open the popup on the agents that need you (waiting, done); `a` shows the rest |
 | `@ytta-sidebar-pin` | `on` | put the sidebar back after swaps and layout changes |
 | `@ytta-tab-pulse` | `off` | pulse running agents in tabs and borders on any terminal: one `ytta tick` per second while an agent runs, and `status-interval 1` (restored when turned off). Terminals that render blinking text pulse without it. |
@@ -323,6 +333,8 @@ Integration tests start their own `tmux -L ytta-test-*` servers and never touch 
 - [x] Codex, Gemini CLI and opencode
 - [x] Copilot CLI, Droid, Qwen Code, Kilo Code CLI, Pi, Kimi Code CLI and Hermes Agent, from their documentation
 - [x] a preview you can answer from, `ytta send`, `ytta wait`, `ytta events --follow`
+- [x] editor follow for Claude Code: the files it edits open in one editor per window
+- [ ] editor follow for the other agents, from recorded edit payloads, and ytta-porter.nvim
 - [ ] recorded sessions for Codex, Gemini CLI, opencode, Copilot CLI, Droid, Qwen Code, Kilo Code CLI, Pi, Kimi Code CLI and Hermes Agent, to replace what was read from their documentation
 - [ ] recordings of the Claude Code cases still missing: resume, compaction, a crash, a failed tool, an elicitation
 

@@ -44,6 +44,10 @@ act on an agent (only ever a pane whose agent is still running):
   wait [--state S,S] [--timeout D] <pane>
                                        block until the agent is waiting, done or idle (or the states given), print which
 
+editor follow (open the files agents edit, one editor per window):
+  follow on|off|toggle [--pane P]      for every pane, or only pane P
+  follow editor <command>              use this editor from now on (nvim, hx, vim, micro, kak, nano, emacs)
+
 setup:
   install --claude [--record] [--wrap-statusline] [--apply] [--settings FILE]
                                        add the hooks and statusLine to Claude settings (preview by default);
@@ -88,6 +92,7 @@ called by the agents and tmux, not by hand:
   sidebar run --session S              the sidebar process itself
   sidebar pin --session S              put the sidebar back as the left column
   tick                                 the tab pulse frame (@ytta-tab-pulse)
+  follow run                           open one edited file, read from stdin
 `
 
 // commands is the dispatch table; the usage text is tested against it.
@@ -104,6 +109,7 @@ var commands = map[string]func(args []string) error{
 	"interrupt": runInterrupt,
 	"wait":      runWait,
 	"rename":    runRename,
+	"follow":    runFollow,
 	"tmux-init": runTmuxInit,
 	"install":   func(a []string) error { return runInstall(a, true) },
 	"uninstall": func(a []string) error { return runInstall(a, false) },

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/arisros/ytta/internal/agent"
+	"github.com/arisros/ytta/internal/follow"
 	"github.com/arisros/ytta/internal/store"
 	"github.com/arisros/ytta/internal/tmux"
 	"github.com/arisros/ytta/internal/ytta"
@@ -135,6 +136,8 @@ func defaults() map[string]string {
 		"@ytta-tab-pulse":       "off",
 		"@ytta-sidebar-pin":     "on",
 		"@ytta-popup-attention": "off",
+		"@ytta-editor-follow":   "off",
+		"@ytta-follow-key":      "F",
 	}
 	if runtime.GOOS == "darwin" {
 		d["@ytta-sound-command"] = "afplay"
@@ -216,6 +219,15 @@ func runTmuxInit(_ []string) error {
 		[]string{"bind-key", values["@ytta-sidebar-key"], "run-shell", "-b",
 			bin + " sidebar toggle --session #{q:session_id} --window #{q:window_id}"},
 	)
+	if k := values["@ytta-follow-key"]; k != "" {
+		cmds = append(cmds, []string{"bind-key", k, "run-shell", "-b", bin + " follow toggle --pane #{pane_id}"})
+	}
+	if err := follow.ClearPanes(store.Root()); err != nil {
+		return err
+	}
+	if err := follow.SetAll(store.Root(), values["@ytta-editor-follow"] == "on"); err != nil {
+		return err
+	}
 
 	// Looking at a done agent makes it idle. The condition runs inside tmux,
 	// so switching panes spawns nothing unless the pane really is done.

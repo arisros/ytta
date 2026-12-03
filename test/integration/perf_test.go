@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -84,6 +85,22 @@ func TestPerformanceAtScale(t *testing.T) {
 		h.ytta("", "list")
 		views = append(views, time.Since(start))
 	}
+	edited := filepath.Join(t.TempDir(), "a.go")
+	if err := os.WriteFile(edited, []byte("package a\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.tmux("set-option", "-g", "@ytta-editor", "true")
+	h.ytta("", "follow", "on")
+	settled := func() bool {
+		out, _ := exec.Command("pgrep", "-f", h.bin+" follow").Output()
+		return len(strings.TrimSpace(string(out))) == 0
+	}
+	var follows []time.Duration
+	for i := range 60 {
+		follows = append(follows, h.hook(agents[i%len(agents)], "PostToolUse", editPayload(edited, "package a")))
+		h.eventually(settled, "follow processes to finish")
+	}
+	h.ytta("", "follow", "off")
 
 	// The median is stable anywhere; the p95 tail jumps with neighbouring
 	// load on shared CI runners. Locally both are enforced. CI sets
@@ -107,6 +124,7 @@ func TestPerformanceAtScale(t *testing.T) {
 		}
 	}
 	report("hook, no state change", hot, 8*time.Millisecond, budget("YTTA_PERF_HOOK_MS", 15))
+	report("hook, edit with follow on", follows, 8*time.Millisecond, budget("YTTA_PERF_HOOK_MS", 15))
 	report("hook, state change", edges, 18*time.Millisecond, budget("YTTA_PERF_EDGE_MS", 25))
 	report("list (view refresh)", views, 40*time.Millisecond, budget("YTTA_PERF_VIEW_MS", 80))
 
