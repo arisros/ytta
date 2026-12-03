@@ -394,7 +394,7 @@ func Open(kind, file string, line int) []string {
 }
 
 const revealLua = `(function(A) local f, l, lb, move, full = A[1], A[2], A[3], A[4] == 1, A[5]; ` +
-	`local ok, p = pcall(require, "porter"); if ok and p.on_edit then return p.on_edit(f, l, full, move) end; ` +
+	`local ok, p = pcall(require, "porter"); if ok and p.on_edit then return p.on_edit({file = f, line = l, agent = lb, label = full, move = move}) end; ` +
 	`local item = {{filename = f, lnum = l, text = full}}; local id = vim.g.ytta_qf_id; ` +
 	`if id and vim.fn.getqflist({id = id}).id == id then vim.fn.setqflist({}, "a", {id = id, items = item}) ` +
 	`else vim.fn.setqflist({}, " ", {title = "ytta edits", items = item}); vim.g.ytta_qf_id = vim.fn.getqflist({id = 0}).id end; ` +

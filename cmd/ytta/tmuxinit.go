@@ -217,6 +217,7 @@ func runTmuxInit(_ []string) error {
 	}
 	cmds = append(cmds,
 		[]string{"set-option", "-g", "@ytta_alive", tmux.AliveFormat},
+		[]string{"set-option", "-g", "@ytta_bin", bin},
 		[]string{"set-option", "-gu", "@ytta_is_claude"},
 		[]string{"set-option", "-g", "@ytta_pane_icon", paneIconFormat(running)},
 		[]string{"set-option", "-g", "@ytta_pane_header", paneHeaderFormat()},
