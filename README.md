@@ -79,6 +79,24 @@ You also hear Ping when an agent starts waiting and Funk when it finishes, only 
 
 Then `<leader>aq` on a function asks the agent in the window about it, and `<leader>ae` lists what the agents edited. Every command is in [its guide](https://github.com/arisros/ytta-porter.nvim/blob/main/docs/guide.md).
 
+## How it works
+
+Each agent's own hooks call ytta. A state machine decides the state, and one tmux call publishes it, so nothing runs between events and nothing polls your panes.
+
+```mermaid
+flowchart LR
+  A[agent hook] -->|stdin JSON| H[ytta hook]
+  H -->|state machine| H
+  H -->|one tmux call| T[(pane options)]
+  H -->|edit, follow on| F[ytta follow]
+  F --> N[editor beside the agent]
+  T --> B[tabs and borders<br/>tmux formats, no process]
+  T -->|wait-for signal| S[sidebar]
+  T --> P[popup]
+```
+
+What the hooks miss and how ytta repairs it, and what each hook costs: [How it works](docs/guide/how-it-works.md).
+
 ## Learn more
 
 | | |
