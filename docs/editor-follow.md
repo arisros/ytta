@@ -1,6 +1,6 @@
 # Editor follow and ytta-porter
 
-Status: step 1 and detection built for Claude Code; the rest proposed.
+Status: steps 1, 2 and 4 built for Claude Code; 0 (other agents' recordings), 3 and 5 proposed.
 
 ## Problem
 
@@ -99,9 +99,9 @@ The Claude plugin `porter@porter` keeps only the coach `guard` hook; its `follow
 |---|---|---|---|
 | 0 | ytta | fork cost measured (done); recorded edit payloads for Codex, Gemini, opencode | fixtures pass the leak scanner |
 | 1 | ytta | done: `ytta follow` for Claude into nvim and the generic editors, one editor per window, labels, no jump while typing | `TestFollow*` on private servers; `make perf` has an edit case |
-| 2 | ytta | detection and saved choice (done); the popup picker, `ytta doctor` check | picker matches the popup's look |
+| 2 | ytta | done: detection, saved choice, `E` picker in the popup footer, `ytta doctor` line | picker uses the footer's key chip and the ytta chip highlight |
 | 3 | ytta-porter | rename, `ytta list/send`, `on_edit`, review list, statusline | porter's own follow hook removed |
-| 4 | ytta | followed agent, queue for the others, no jump while typing | two agents in one window never fight over the cursor |
+| 4 | ytta | done: the last focused agent (`@ytta_followed`, set by a tmux-only focus hook) moves the cursor; every edit goes to a `ytta edits` quickfix list | `TestFollowMovesAnOpenNvim` with two agents in one window |
 | 5 | ytta | the other agents, one per PR, each from a recording | README Agents table has a Follow column |
 
 ## Open questions

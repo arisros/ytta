@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/arisros/ytta/internal/follow"
 	"github.com/arisros/ytta/internal/install"
 	"github.com/arisros/ytta/internal/store"
 	"github.com/arisros/ytta/internal/tmux"
@@ -53,6 +54,24 @@ func runDoctor(_ []string) error {
 	keys, _ := c.Run("list-keys", "-T", "prefix")
 	check(strings.Contains(keys, " popup") && strings.Contains(keys, "sidebar toggle"), "keys bound",
 		"the popup and sidebar keys; another plugin or a later bind-key may have taken them")
+	if k, _ := c.Run("show-options", "-gqv", "@ytta-follow-key"); strings.TrimSpace(k) != "" {
+		check(strings.Contains(keys, " follow toggle"), "editor follow key bound",
+			"prefix "+strings.TrimSpace(k)+"; another plugin or a later bind-key may have taken it")
+	}
+	if panes, err := c.ListPanes(); err == nil {
+		ed := follow.Editor(c, store.Root(), panes)
+		f := strings.Fields(ed)
+		found := len(f) > 0
+		if found {
+			_, err := exec.LookPath(f[0])
+			found = err == nil
+		}
+		state := "off"
+		if follow.Wanted(store.Root(), "") {
+			state = "on for every pane"
+		}
+		check(found || state == "off", "editor follow "+state, "editor "+ed+"; change it with E in the popup or ytta follow editor")
+	}
 	if sound, _ := c.Run("show-options", "-gqv", "@ytta-sound"); strings.TrimSpace(sound) != "off" {
 		player, _ := c.Run("show-options", "-gqv", "@ytta-sound-command")
 		if f := strings.Fields(player); len(f) > 0 {

@@ -92,14 +92,29 @@ func TestFollowMovesAnOpenNvim(t *testing.T) {
 		return sock != "" && err == nil
 	}, "nvim listening")
 
-	h.hook(a, "PostToolUse", editPayload(two, "func C() {"))
-	h.eventually(func() bool {
+	nv := func(expr string) string {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
-		got, _ := exec.CommandContext(ctx, "nvim", "--server", sock, "--remote-expr", `expand('%:t') .. ':' .. line('.')`).Output()
-		return strings.TrimSpace(string(got)) == "two.go:4"
-	}, "nvim moved to two.go:4")
+		got, _ := exec.CommandContext(ctx, "nvim", "--server", sock, "--remote-expr", expr).Output()
+		return strings.TrimSpace(string(got))
+	}
+	at := `expand('%:t') .. ':' .. line('.')`
+	h.hook(a, "PostToolUse", editPayload(two, "func C() {"))
+	h.eventually(func() bool { return nv(at) == "two.go:4" }, "nvim moved to two.go:4")
+
+	b := h.agent("alpha")
+	h.hook(b, "SessionStart", `,"source":"startup"`)
+	h.hook(b, "PostToolUse", editPayload(one, "func C() {"))
+	h.eventually(func() bool { return nv(`len(getqflist())`) == "2" }, "the second agent's edit in the quickfix list")
+	if got := nv(at); got != "two.go:4" {
+		t.Fatalf("an agent not followed moved the cursor to %s", got)
+	}
+
+	h.tmux("select-pane", "-t", b)
+	h.hook(b, "PostToolUse", editPayload(one, "func C() {"))
+	h.eventually(func() bool { return nv(at) == "one.go:4" }, "the focused agent moves the cursor")
 
 	h.hook(a, "SessionEnd", `,"reason":"other"`)
-	h.eventually(func() bool { return h.opt(a, "window_panes") == "2" }, "the editor closed with its last agent")
+	h.hook(b, "SessionEnd", `,"reason":"other"`)
+	h.eventually(func() bool { return h.opt(a, "window_panes") == "3" }, "the editor closed with its last agent")
 }

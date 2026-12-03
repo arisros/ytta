@@ -135,20 +135,36 @@ func Label(r ui.Row) string {
 	return strings.Join(parts, " · ")
 }
 
-type editorPane struct{ id, kind, sock string }
+type editorPane struct{ id, kind, sock, followed string }
 
 func findEditor(c tmux.Client, window string) (editorPane, bool) {
-	out, err := c.Run("list-panes", "-t", window, "-F", "#{pane_id}\t#{@ytta_editor}\t#{@ytta_editor_sock}")
+	out, err := c.Run("list-panes", "-t", window, "-F", "#{pane_id}\t#{@ytta_editor}\t#{@ytta_editor_sock}\t#{@ytta_followed}")
 	if err != nil {
 		return editorPane{}, false
 	}
+	var ed editorPane
+	found := false
 	for line := range strings.SplitSeq(strings.TrimSpace(out), "\n") {
 		f := strings.Split(line, "\t")
-		if len(f) == 3 && f[1] != "" {
-			return editorPane{f[0], f[1], f[2]}, true
+		if len(f) != 4 {
+			continue
+		}
+		ed.followed = f[3]
+		if f[1] != "" {
+			ed.id, ed.kind, ed.sock, found = f[0], f[1], f[2], true
 		}
 	}
-	return editorPane{}, false
+	return ed, found
+}
+
+// Followed is the agent whose edits move the cursor: the one focused last in the window while it is alive, else me.
+func Followed(rows []ui.Row, window, focused, me string) string {
+	for _, r := range rows {
+		if r.ID == focused && r.WindowID == window {
+			return focused
+		}
+	}
+	return me
 }
 
 // Run opens req's file in the editor of the agent's window, or closes that editor when the window's last agent ends.
@@ -176,9 +192,13 @@ func Run(c tmux.Client, root string, req Request) error {
 	}
 	line := Line(req.File, req.Needle)
 	label := Label(*me)
+	followed := Followed(rows, me.WindowID, ed.followed, me.ID)
+	if followed != ed.followed {
+		_, _ = c.Run("set-option", "-w", "-t", me.ID, "@ytta_followed", followed)
+	}
 	if found {
 		if ed.kind == "nvim" {
-			return remote(ed.sock, "--remote-expr", reveal(req.File, line, label))
+			return remote(ed.sock, "--remote-expr", reveal(req.File, line, label, followed == me.ID))
 		}
 		_, err := c.Run("display-message", "-d", "3000", "-t", ed.id, "ytta: "+label+" edited "+filepath.Base(req.File)+":"+strconv.Itoa(line))
 		return err
@@ -270,17 +290,25 @@ func Open(kind, file string, line int) []string {
 	return []string{"+" + n, file}
 }
 
-const revealLua = `(function(A) local f, l, lb = A[1], A[2], A[3]; ` +
-	`local ok, p = pcall(require, "porter"); if ok and p.on_edit then return p.on_edit(f, l, lb) end; ` +
-	`local function say() local m = lb .. "  " .. vim.fn.fnamemodify(f, ":~:.") .. ":" .. l; ` +
+const revealLua = `(function(A) local f, l, lb, move = A[1], A[2], A[3], A[4] == 1; ` +
+	`local ok, p = pcall(require, "porter"); if ok and p.on_edit then return p.on_edit(f, l, lb, move) end; ` +
+	`local item = {{filename = f, lnum = l, text = lb}}; local id = vim.g.ytta_qf_id; ` +
+	`if id and vim.fn.getqflist({id = id}).id == id then vim.fn.setqflist({}, "a", {id = id, items = item}) ` +
+	`else vim.fn.setqflist({}, " ", {title = "ytta edits", items = item}); vim.g.ytta_qf_id = vim.fn.getqflist({id = 0}).id end; ` +
+	`local function say(tail) local m = lb .. "  " .. vim.fn.fnamemodify(f, ":~:.") .. ":" .. l .. tail; ` +
 	`vim.api.nvim_echo({{vim.fn.strcharpart(m, 0, vim.v.echospace - 1)}}, false, {}) end; ` +
-	`if vim.api.nvim_get_mode().mode:match("^[iRc]") then say() return 0 end; ` +
-	`vim.cmd("silent! checktime"); vim.cmd("silent! drop " .. vim.fn.fnameescape(f)); ` +
+	`vim.cmd("silent! checktime"); ` +
+	`if not move or vim.api.nvim_get_mode().mode:match("^[iRc]") then say("  (quickfix)") return 0 end; ` +
+	`vim.cmd("silent! drop " .. vim.fn.fnameescape(f)); ` +
 	`pcall(vim.api.nvim_win_set_cursor, 0, {l, 0}); vim.cmd("normal! zz"); ` +
-	`say(); return 0 end)(_A)`
+	`say(""); return 0 end)(_A)`
 
-func reveal(file string, line int, label string) string {
-	return "luaeval(" + vimStr(revealLua) + ", [" + vimStr(file) + ", " + strconv.Itoa(line) + ", " + vimStr(label) + "])"
+func reveal(file string, line int, label string, move bool) string {
+	m := "0"
+	if move {
+		m = "1"
+	}
+	return "luaeval(" + vimStr(revealLua) + ", [" + vimStr(file) + ", " + strconv.Itoa(line) + ", " + vimStr(label) + ", " + m + "])"
 }
 
 func vimStr(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }

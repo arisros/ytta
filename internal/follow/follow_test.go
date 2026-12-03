@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/arisros/ytta/internal/tmux"
+	"github.com/arisros/ytta/internal/ui"
 )
 
 func TestSwitches(t *testing.T) {
@@ -98,9 +99,40 @@ func TestDetect(t *testing.T) {
 	}
 }
 
+func TestFollowed(t *testing.T) {
+	rows := []ui.Row{{Pane: tmux.Pane{ID: "%1", WindowID: "@1"}}, {Pane: tmux.Pane{ID: "%2", WindowID: "@1"}}, {Pane: tmux.Pane{ID: "%3", WindowID: "@2"}}}
+	cases := []struct{ focused, me, want string }{
+		{"%1", "%2", "%1"},
+		{"%2", "%2", "%2"},
+		{"", "%2", "%2"},
+		{"%9", "%2", "%2"},
+		{"%3", "%2", "%2"},
+	}
+	for _, c := range cases {
+		if got := Followed(rows, "@1", c.focused, c.me); got != c.want {
+			t.Errorf("Followed(focused %s, me %s) = %s, want %s", c.focused, c.me, got, c.want)
+		}
+	}
+}
+
+func TestChoices(t *testing.T) {
+	look := func(n string) (string, error) {
+		if n == "nvim" || n == "nano" {
+			return "/bin/" + n, nil
+		}
+		return "", errors.New("no")
+	}
+	if got := Choices("nvim", look); !reflect.DeepEqual(got, []string{"nvim", "nano"}) {
+		t.Errorf("Choices(nvim) = %v", got)
+	}
+	if got := Choices("nvim -u NONE", look); !reflect.DeepEqual(got, []string{"nvim -u NONE", "nvim", "nano"}) {
+		t.Errorf("a custom command must stay a choice: %v", got)
+	}
+}
+
 func TestRevealQuotes(t *testing.T) {
-	got := reveal("/r/it's.go", 3, "✻ bob's fix · claude")
-	for _, want := range []string{"'/r/it''s.go'", "'✻ bob''s fix · claude'", ", 3, "} {
+	got := reveal("/r/it's.go", 3, "✻ bob's fix · claude", true)
+	for _, want := range []string{"'/r/it''s.go'", "'✻ bob''s fix · claude', 1])", ", 3, "} {
 		if !strings.Contains(got, want) {
 			t.Errorf("reveal() = %s\nmissing %s", got, want)
 		}

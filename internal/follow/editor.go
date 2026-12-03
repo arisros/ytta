@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/arisros/ytta/internal/tmux"
@@ -69,6 +70,20 @@ func Detect(panes []tmux.Pane, getenv func(string) string, look func(string) (st
 		}
 	}
 	return ""
+}
+
+// Choices lists the installed editors, with current first when it is not one of them.
+func Choices(current string, look func(string) (string, error)) []string {
+	var out []string
+	if current != "" && !slices.Contains(Known, current) {
+		out = append(out, current)
+	}
+	for _, k := range Known {
+		if _, err := look(k); err == nil {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // Choose saves cmd as the editor to use from now on.

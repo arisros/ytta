@@ -235,6 +235,10 @@ func runTmuxInit(_ []string) error {
 	for _, h := range []string{"pane-focus-in", "after-select-pane", "session-window-changed", "client-session-changed"} {
 		cmds = append(cmds, []string{"set-hook", "-g", h + hookIndex, focus})
 	}
+	for _, h := range []string{"pane-focus-in", "after-select-pane"} {
+		cmds = append(cmds, []string{"set-hook", "-g", h + "[76]",
+			`if-shell -F "#{@ytta_state}" "set-option -Fw @ytta_followed '#{pane_id}'"`})
+	}
 	// Leaving a busy agent is when a silent Esc or denial just happened there.
 	cmds = append(cmds, []string{"set-hook", "-g", "pane-focus-out" + hookIndex,
 		`if-shell -F "#{||:#{==:#{@ytta_state},running},#{==:#{@ytta_state},waiting}}" "run-shell -b '` + bin + ` reconcile #{pane_id}'"`})
