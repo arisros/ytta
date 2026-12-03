@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.0](https://github.com/arisros/ytta/compare/v0.8.0...v0.9.0) (2026-12-03)
+
+
+### Added
+
+* **popup:** layered panels and key chips for the popup and footers ([#55](https://github.com/arisros/ytta/issues/55)) ([8b04863](https://github.com/arisros/ytta/commit/8b04863b4494cdfd145ec9bbf2d673ddda5f4dcd))
+* **sidebar:** layered grey panels for the header and usage ([#53](https://github.com/arisros/ytta/issues/53)) ([dc965cb](https://github.com/arisros/ytta/commit/dc965cb15c28fc0bd540d724ea19231102437929))
+
 ## [0.8.0](https://github.com/arisros/ytta/compare/v0.7.0...v0.8.0) (2026-12-03)
 
 
