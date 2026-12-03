@@ -298,7 +298,23 @@ const defaultSidebarWidth = "34"
 // session shows, instead of a copy per window.
 func sidebarToggle(c tmux.Client, session, window string) error {
 	if p := sidebarPane(c, session); p != "" {
-		return c.Batch([][]string{{"kill-pane", "-t", p}, {"set-option", "-u", "-t", session, "@ytta_sidebar_pane"}})
+		state, err := c.Run("display-message", "-p", "-t", p, "#{window_id}\t#{window_layout}\t#{@ytta_layout_opened}\t#{@ytta_layout_without}")
+		if err != nil {
+			return err
+		}
+		f := strings.Split(strings.TrimRight(state, "\n"), "\t")
+		win := f[0]
+		// Saved as the follow saves them, so reopening restores the widths.
+		cmds := [][]string{
+			{"set-option", "-w", "-F", "-t", win, "@ytta_layout_with", "#{window_layout}"},
+			{"kill-pane", "-t", p},
+		}
+		if len(f) == 4 && f[3] != "" && f[1] == f[2] {
+			cmds = append(cmds, []string{"select-layout", "-t", win, f[3]})
+		}
+		return c.Batch(append(cmds,
+			[]string{"set-option", "-w", "-F", "-t", win, "@ytta_layout_left", "#{window_layout}"},
+			[]string{"set-option", "-u", "-t", session, "@ytta_sidebar_pane"}))
 	}
 	if window == "" {
 		return errors.New("--window is required to open the sidebar")
@@ -307,17 +323,35 @@ func sidebarToggle(c tmux.Client, session, window string) error {
 	if err != nil {
 		return err
 	}
-	out, err := c.Run("split-window", "-hbf", "-d", "-l", sidebarWidth(c), "-t", window, "-P", "-F", "#{pane_id}",
+	state, err := c.Run("display-message", "-p", "-t", window, "#{window_layout}\t#{@ytta_layout_with}")
+	if err != nil {
+		return err
+	}
+	before, with, _ := strings.Cut(strings.TrimRight(state, "\n"), "\t")
+	first, err := c.Run("list-panes", "-t", window, "-F", "#{pane_id}")
+	if err != nil {
+		return err
+	}
+	first, _, _ = strings.Cut(first, "\n")
+	// The sidebar must come first in the pane list: select-layout fills cells in that order.
+	out, err := c.Run("split-window", "-hbf", "-d", "-l", sidebarWidth(c), "-t", first, "-P", "-F", "#{pane_id}",
 		tmuxQuote(bin)+" sidebar run --session "+tmuxQuote(session))
 	if err != nil {
 		return err
 	}
 	p := strings.TrimSpace(out)
-	return c.Batch([][]string{
+	cmds := [][]string{
 		{"set-option", "-p", "-t", p, "@ytta_sidebar", "1"},
 		{"set-option", "-t", session, "@ytta_sidebar_pane", p},
 		{"set-option", "-t", session, "@ytta_sidebar_window", window},
-	})
+	}
+	if left, err := c.Run("show-options", "-wqv", "-t", window, "@ytta_layout_left"); err == nil && with != "" && strings.TrimSpace(left) == before {
+		cmds = append(cmds, []string{"select-layout", "-t", window, with})
+	}
+	// What closing restores, while the window stays as opened.
+	return c.Batch(append(cmds,
+		[]string{"set-option", "-w", "-t", window, "@ytta_layout_without", before},
+		[]string{"set-option", "-w", "-F", "-t", window, "@ytta_layout_opened", "#{window_layout}"}))
 }
 
 func sidebarRun(c tmux.Client, session string) (err error) {
