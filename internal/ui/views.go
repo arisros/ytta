@@ -399,28 +399,28 @@ const (
 
 // logo is ytta's mark (docs/img/logo-dark.svg) beside the session and its state counts.
 func logo(session string, rows []Row, w, h int) []string {
-	const paper, ink, faint = "\x1b[48;5;248m", "\x1b[38;5;232m", "\x1b[38;5;237m"
-	glyph := map[string]string{machine.Waiting: "124", machine.Running: "22", machine.Done: "18", machine.Idle: "236"}
+	const ink, faint = "\x1b[38;5;252m", "\x1b[38;5;245m"
+	// Foreground only: the list's waiting style paints a red background.
+	glyph := map[string]string{machine.Waiting: "203", machine.Running: "120", machine.Done: "75", machine.Idle: "245"}
 	in := func(state string) string { return "\x1b[38;5;" + glyph[state] + "m" + StyleOf(state).Glyph + ink }
 	c := Counts(rows)
 	var counts []string
 	for _, s := range []string{machine.Waiting, machine.Done, machine.Running, machine.Idle} {
 		if c[s] > 0 {
-			counts = append(counts, fmt.Sprintf("%s%d", in(s), c[s]))
+			counts = append(counts, fmt.Sprintf("%s %d", in(s), c[s]))
 		}
 	}
 	status := faint + "no agents" + ink
 	if len(counts) > 0 {
-		status = strings.Join(counts, " ")
+		status = strings.Join(counts, "  ")
 	}
-	line := func(s string) string {
-		return Fit(paper+ink+" "+s+strings.Repeat(" ", max(w-1-Width(s), 0))+reset, w)
-	}
-	name := "\x1b[1mytta\x1b[22m" + faint + " · " + session + ink
+	top := func(s string) string { return panel(headBg, ink+" "+s, w) }
+	sub := func(s string) string { return panel(limitsBg, ink+" "+s, w) }
+	name := "\x1b[1;38;5;232;48;5;253m ytta " + reset + headBg + faint + " " + session + ink
 	if w >= logoMinWidth && h >= logoMinHeight {
 		return []string{
-			line("│" + in(machine.Waiting) + "│" + in(machine.Running) + "│ " + name),
-			line("│" + in(machine.Done) + "│" + in(machine.Idle) + "│ " + status),
+			top(in(machine.Waiting) + " " + in(machine.Running) + "  " + name),
+			sub(in(machine.Done) + " " + in(machine.Idle) + "   " + status),
 		}
 	}
 	// One of the four, the same for a session on every redraw.
@@ -429,15 +429,15 @@ func logo(session string, rows []Row, w, h int) []string {
 	_, _ = hash.Write([]byte(session))
 	mark := in(states[hash.Sum32()%4])
 	if h < logoMinHeight {
-		return []string{line(mark + " " + name)}
+		return []string{top(mark + "  " + name)}
 	}
-	return []string{line(mark + " " + name), line("  " + status)}
+	return []string{top(mark + "  " + name), sub("    " + status)}
 }
 
 // Sidebar renders one session's agents in a narrow column, plus a summary of
 // the other sessions.
 func Sidebar(l *List, others []Row, session string, focused bool, w, h int) []string {
-	lines := append(logo(session, l.All, w, h), dim+strings.Repeat("─", w)+reset)
+	lines := append(logo(session, l.All, w, h), shade("▀", w))
 	rows := l.Visible()
 	cur := l.clamp(len(rows))
 	plan := PlanLines(LimitsFor(l.All, l.Limits), l.now(), w-1)
@@ -471,7 +471,7 @@ func Sidebar(l *List, others []Row, session string, focused bool, w, h int) []st
 			head = reverse + " " + st.Glyph + " " + Fit(r.Heading(true), w-3)
 		case r.ID == l.Current:
 			head = hereBar + hereBg + st.Color + st.Glyph + reset + hereBg + " " + bold + Fit(label, w-3) + reset
-			sub = hereBar + hereBg + dim + "  " + Fit(detail, w-3) + reset
+			sub = hereBar + hereBg + dim + "  " + strings.ReplaceAll(Fit(detail, w-3), reset, reset+hereBg+dim) + reset
 		}
 		lines = append(lines, head, sub)
 	}
@@ -484,22 +484,42 @@ func Sidebar(l *List, others []Row, session string, focused bool, w, h int) []st
 	for len(lines) < h-3-len(plan) {
 		lines = append(lines, "")
 	}
-	lines = append(lines, dim+strings.Repeat("─", w)+reset)
+	lines = append(lines, shade("▄", w))
 	for _, p := range plan {
-		lines = append(lines, " "+Fit(p, w-1))
+		lines = append(lines, panel(limitsBg, " "+Fit(p, w-1), w))
 	}
 	// Agents in the other tmux sessions, which this per-session list omits.
 	other := "other sessions: " + Summary(Counts(others), true)
 	if len(others) == 0 {
 		other = "other sessions: none"
 	}
-	lines = append(lines, " "+Fit(other, w-1))
+	lines = append(lines, panel(othersBg, " "+Fit(other, w-1), w))
 	help := "enter · p send · i · s · y · r · x · q"
 	if !focused {
 		help = "C-h to pick"
 	}
-	lines = append(lines, footer(l, w, help))
+	lines = append(lines, panel(footerBg, footer(l, w, help), w))
 	return lines
+}
+
+// The header's and usage panel's layers, darker toward the sidebar's edges.
+const (
+	limitsBg = "\x1b[48;5;237m"
+	othersBg = "\x1b[48;5;236m"
+	headBg   = othersBg
+	footerBg = "\x1b[48;5;235m"
+	panelDim = "\x1b[38;5;245m"
+)
+
+// shade is a half row of dark grey against a panel, its shadow toward the list.
+func shade(block string, w int) string {
+	return "\x1b[38;5;234m" + strings.Repeat(block, w) + reset
+}
+
+// panel paints a full width line on bg, with dim text lifted so it reads on grey.
+func panel(bg, s string, w int) string {
+	s = strings.ReplaceAll(Fit(s, w), dim, panelDim)
+	return bg + strings.ReplaceAll(s, reset, reset+bg) + reset
 }
 
 func footer(l *List, w int, help string) string {

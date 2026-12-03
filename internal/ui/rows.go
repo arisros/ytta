@@ -495,10 +495,11 @@ func Plan(limits []usage.Limits, now time.Time, long bool) string {
 }
 
 func resetsAt(t, now time.Time) string {
-	if t.Sub(now) < 20*time.Hour {
-		return t.Local().Format("15:04")
+	t, now = t.Local(), now.Local()
+	if t.YearDay() == now.YearDay() && t.Year() == now.Year() {
+		return t.Format("15:04") + " today"
 	}
-	return t.Local().Format("Mon 15:04")
+	return t.Format("15:04 Mon")
 }
 
 // UsageCols is the popup's context (a bar), token, and cost columns.
