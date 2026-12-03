@@ -399,6 +399,17 @@ func Width(s string) int {
 
 // escapeLen is the byte length of a CSI sequence at the start of s, or 0.
 func escapeLen(s string) int {
+	if len(s) >= 2 && s[0] == 0x1b && s[1] == ']' {
+		for i := 2; i < len(s); i++ {
+			if s[i] == 0x07 {
+				return i + 1
+			}
+			if s[i] == 0x1b && i+1 < len(s) && s[i+1] == '\\' {
+				return i + 2
+			}
+		}
+		return len(s)
+	}
 	if len(s) < 2 || s[0] != 0x1b || s[1] != '[' {
 		return 0
 	}

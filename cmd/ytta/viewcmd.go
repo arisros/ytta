@@ -177,7 +177,7 @@ func preview(c tmux.Client, l *ui.List) {
 		l.PreviewOf, l.Preview = "", nil
 		return
 	}
-	screen, err := c.Capture(r.ID)
+	screen, err := c.Run("capture-pane", "-p", "-e", "-t", r.ID)
 	if err != nil {
 		screen = ""
 	}
