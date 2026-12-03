@@ -67,7 +67,7 @@ Detected once, then saved in the state directory, so detection runs only on the 
 | helix | `file:N` | no remote API; replace the pane |
 | micro, kak, nano | `+N file` | replace the pane |
 
-New options, documented in the README Options table and checked by `ytta doctor`:
+New options, documented in `docs/guide/options.md` and checked by `ytta doctor`:
 
 | Option | Default | Does |
 |---|---|---|
@@ -100,7 +100,7 @@ The Claude plugin keeps only the coach `guard` hook, so a file is never opened t
 | 2 | ytta | done: detection, saved choice, `e` picker in the popup footer, `ytta doctor` line | picker uses the footer's key chip and the ytta chip highlight |
 | 3 | ytta-porter | rename, `ytta list/send`, choosing the agent to start, `on_edit`, review list (arisros/ytta-porter.nvim#3); a statusline item later | porter's own follow hook removed |
 | 4 | ytta | done: the last focused agent (`@ytta_followed`, set by a tmux-only focus hook) moves the cursor; every edit goes to a `ytta edits` quickfix list | `TestFollowMovesAnOpenNvim` with two agents in one window |
-| 5 | ytta | the other agents, one per PR, each from a recording | README Agents table has a Follow column |
+| 5 | ytta | the other agents, one per PR, each from a recording | `docs/guide/agents.md` says which agents editor follow reads |
 
 ## Open questions
 

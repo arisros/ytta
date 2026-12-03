@@ -49,7 +49,7 @@ Nothing else in the code knows which agent it is talking to.
    the documentation says.
 2. Add the mapping and, only for markers the agent prints itself, a screen
    reader. An agent whose screen proves nothing gets none.
-3. Add an install target, a row in the README's agent table, and fixtures.
+3. Add an install target, a row in the agent table in `docs/guide/agents.md`, and fixtures.
 
 Codex, Gemini CLI, opencode, Copilot CLI, Droid, Qwen Code, Kilo Code CLI, Pi, Kimi Code CLI and Hermes Agent were added from their documentation and
 source before recordings existed. Recordings that confirm or correct them
