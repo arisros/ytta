@@ -6,5 +6,5 @@
 
 - [ ] `make test lint` pass; `make perf` too if a hook or view path changed
 - [ ] a test covers the change (a bug fix has one that failed before)
-- [ ] README and `ytta --help` match the behavior
+- [ ] `docs/guide/` and `ytta --help` match the behavior; the README only changes when trying ytta does
 - [ ] PR title is a Conventional Commit; it becomes the changelog entry
