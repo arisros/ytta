@@ -332,6 +332,34 @@ func TestSidebarCoexistsWithStickyPane(t *testing.T) {
 // Following the sidebar back and forth must not shift width between the
 // other panes: each round trip used to move columns from the rightmost pane
 // to the leftmost one until the right ones were a few columns wide.
+// Without a restore, each close and open of the sidebar moved columns between panes.
+func TestSidebarToggleKeepsPaneWidths(t *testing.T) {
+	h := newHarness(t)
+	h.agent("alpha")
+	sess, w1 := h.opt("alpha", "session_id"), h.opt("alpha", "window_id")
+	// A middle and a right column, each split in two, of unequal widths.
+	left := h.tmux("display-message", "-p", "-t", w1, "#{pane_id}")
+	right := h.tmux("split-window", "-d", "-h", "-l", "35%", "-t", left, "-P", "-F", "#{pane_id}", "sleep 100000")
+	h.tmux("split-window", "-d", "-v", "-t", left, "sleep 100000")
+	h.tmux("split-window", "-d", "-v", "-l", "30%", "-t", right, "sleep 100000")
+	widths := func() string { return h.tmux("list-panes", "-t", w1, "-F", "#{?#{@ytta_sidebar},sb,#{pane_width}}") }
+	closed := widths()
+	toggle := func() { h.ytta("", "sidebar", "toggle", "--session", sess, "--window", w1) }
+
+	toggle()
+	open := widths()
+	for i := range 4 {
+		toggle()
+		if got := widths(); got != closed {
+			t.Fatalf("close %d: widths %q, want %q", i, got, closed)
+		}
+		toggle()
+		if got := widths(); got != open {
+			t.Fatalf("open %d: widths %q, want %q", i, got, open)
+		}
+	}
+}
+
 func TestSidebarFollowKeepsPaneWidths(t *testing.T) {
 	h := newHarness(t)
 	a := h.agent("alpha")
