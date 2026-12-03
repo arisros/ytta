@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/arisros/ytta/internal/agent"
 	"github.com/arisros/ytta/internal/store"
 	"github.com/arisros/ytta/internal/tmux"
 	"github.com/arisros/ytta/internal/ytta"
@@ -17,6 +18,7 @@ import (
 //
 //	window-status-format: ... #{E:@ytta_window_icon}
 //	pane-border-format:   ... #{E:@ytta_pane_icon}
+//	pane-border-format:   #{E:@ytta_pane_header} ...
 //
 // tmux evaluates them itself on redraw, so showing state costs no process.
 // Glyphs match the views (the running pulse comes from ui.PulseGlyph): a red badge for waiting (the one state that needs
@@ -41,6 +43,25 @@ func paneIconFormat(running string) string {
 		`,#{?#{==:#{@ytta_state},done},` + doneIcon +
 		`,#{?#{==:#{@ytta_state},running},` + running +
 		`,#{?#{==:#{@ytta_state},idle},` + idleIcon + `,}}}},}`
+}
+
+// paneHeaderFormat is an agent pane's border bar in its color, red while waiting; empty elsewhere.
+func paneHeaderFormat() string {
+	bg, mark := "colour255", "#{@ytta_agent}"
+	for i := len(agent.All) - 1; i >= 0; i-- {
+		a := agent.All[i]
+		is := `#{==:#{@ytta_agent},` + a.Name + `}`
+		if a.Color != "" {
+			bg = `#{?` + is + `,colour` + a.Color + `,` + bg + `}`
+		}
+		if a.Icon != "" {
+			mark = `#{?` + is + `,` + a.Icon + ` ` + a.Name + `,` + mark + `}`
+		}
+	}
+	style := `#{?#{==:#{@ytta_state},waiting},#[fill=red bg=red fg=brightwhite],#[fill=` + bg + ` bg=` + bg + ` fg=black]}`
+	glyph := `#{?#{==:#{@ytta_state},waiting},◆,#{?#{==:#{@ytta_state},done},✔,#{?#{==:#{@ytta_state},running},●,○}}}`
+	return `#{?#{&&:#{E:@ytta_alive},#{@ytta_agent}},` + style +
+		`#{?pane_active,#[bold],} ` + glyph + ` ` + mark + ` · #{b:pane_current_path} ,}`
 }
 
 func windowIconFormat(running string) string {
@@ -189,6 +210,7 @@ func runTmuxInit(_ []string) error {
 		[]string{"set-option", "-g", "@ytta_alive", tmux.AliveFormat},
 		[]string{"set-option", "-gu", "@ytta_is_claude"},
 		[]string{"set-option", "-g", "@ytta_pane_icon", paneIconFormat(running)},
+		[]string{"set-option", "-g", "@ytta_pane_header", paneHeaderFormat()},
 		[]string{"set-option", "-g", "@ytta_window_icon", windowIconFormat(running)},
 		append(append([]string{"bind-key", values["@ytta-popup-key"]}, popup...), bin+" popup"),
 		[]string{"bind-key", values["@ytta-sidebar-key"], "run-shell", "-b",

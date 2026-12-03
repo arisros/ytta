@@ -39,6 +39,13 @@ func TestLifecycleAndFormats(t *testing.T) {
 		if icon := h.opt(a, "E:@ytta_pane_icon"); !strings.Contains(icon, s.icon) {
 			t.Errorf("after %s: pane icon %q lacks %s", s.event, icon, s.icon)
 		}
+		bg := "colour173"
+		if s.state == "waiting" {
+			bg = "red"
+		}
+		if header := h.opt(a, "E:@ytta_pane_header"); !strings.Contains(header, s.icon) || !strings.Contains(header, "✻ claude") || !strings.Contains(header, "fill="+bg) {
+			t.Errorf("after %s: pane header %q, want %s, ✻ claude and fill=%s", s.event, header, s.icon, bg)
+		}
 	}
 	if icon := h.opt(a, "E:@ytta_window_icon"); !strings.Contains(icon, "✔") {
 		// Everything the icon is computed from, and what moved the state.
@@ -54,6 +61,9 @@ func TestLifecycleAndFormats(t *testing.T) {
 	h.hook(a, "SessionEnd", `,"reason":"prompt_input_exit"`)
 	if got := h.opt(a, "@ytta_state"); got != "" {
 		t.Errorf("state after SessionEnd = %q", got)
+	}
+	if header := h.opt(a, "E:@ytta_pane_header"); header != "" {
+		t.Errorf("pane header after SessionEnd = %q", header)
 	}
 }
 
@@ -226,7 +236,7 @@ func TestSidebarFollowsWindows(t *testing.T) {
 		t.Fatal("no sidebar pane recorded")
 	}
 	h.eventually(func() bool {
-		return strings.Contains(h.tmux("capture-pane", "-p", "-t", sb), "agents")
+		return strings.Contains(h.tmux("capture-pane", "-p", "-t", sb), "ytta ·")
 	}, "sidebar to draw")
 
 	w2 := h.tmux("new-window", "-d", "-t", "alpha", "-P", "-F", "#{window_id}", "sleep 100000")
@@ -432,7 +442,7 @@ func TestSidebarLeavesAnEmptyWindow(t *testing.T) {
 
 	h.ytta("", "sidebar", "toggle", "--session", sess, "--window", w2)
 	sb := h.tmux("show-options", "-qv", "-t", "alpha", "@ytta_sidebar_pane")
-	h.eventually(func() bool { return strings.Contains(h.tmux("capture-pane", "-p", "-t", sb), "agents") }, "sidebar to draw")
+	h.eventually(func() bool { return strings.Contains(h.tmux("capture-pane", "-p", "-t", sb), "ytta ·") }, "sidebar to draw")
 
 	h.tmux("kill-pane", "-t", work)
 	h.eventually(func() bool { return h.opt(sb, "window_id") == w1 }, "sidebar to move to the remaining window")
@@ -1450,7 +1460,7 @@ func TestKilledSidebarCleansUp(t *testing.T) {
 	sess, w1 := h.opt("alpha", "session_id"), h.opt("alpha", "window_id")
 	h.ytta("", "sidebar", "toggle", "--session", sess, "--window", w1)
 	sb := h.tmux("show-options", "-qv", "-t", "alpha", "@ytta_sidebar_pane")
-	h.eventually(func() bool { return strings.Contains(h.tmux("capture-pane", "-p", "-t", sb), "agents") }, "sidebar to draw")
+	h.eventually(func() bool { return strings.Contains(h.tmux("capture-pane", "-p", "-t", sb), "ytta ·") }, "sidebar to draw")
 	h.tmux("kill-pane", "-t", sb)
 	h.eventually(func() bool {
 		return h.tmux("show-options", "-qv", "-t", "alpha", "@ytta_sidebar_pane") == "" &&
