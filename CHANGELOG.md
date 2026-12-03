@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0](https://github.com/arisros/ytta/compare/v0.7.0...v0.8.0) (2026-12-03)
+
+
+### Added
+
+* **ui:** a solid pane header per agent and ytta's mark in the sidebar ([#49](https://github.com/arisros/ytta/issues/49)) ([bcb3de8](https://github.com/arisros/ytta/commit/bcb3de8166c9ba198c83a76d348d911f0da5dfcc))
+
+
+### Fixed
+
+* **sidebar:** keep pane widths when the sidebar is toggled ([#50](https://github.com/arisros/ytta/issues/50)) ([5fbd426](https://github.com/arisros/ytta/commit/5fbd4260d4187eeea0771d188b7aaf0e0cb6a750))
+
 ## [0.7.0](https://github.com/arisros/ytta/compare/v0.6.0...v0.7.0) (2026-12-02)
 
 
