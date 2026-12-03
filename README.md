@@ -95,6 +95,29 @@ flowchart LR
   T --> P[popup]
 ```
 
+One turn, from ytta's point of view:
+
+```mermaid
+sequenceDiagram
+  participant You
+  participant Agent as agent
+  participant Ytta as ytta (hooks)
+  participant Tmux as tmux
+  You->>Agent: prompt
+  Agent->>Ytta: prompt submitted
+  Ytta->>Tmux: running ●
+  Agent->>Ytta: asks permission
+  Ytta->>Tmux: waiting ◆ and Ping, unless you are watching
+  You->>Agent: approve
+  Agent->>Ytta: tool finished
+  Ytta->>Tmux: running ●
+  Agent->>Ytta: turn ended, no background tasks
+  Ytta->>Tmux: done ✔ and Funk, or idle ○ if you are watching
+  You->>Tmux: focus the pane
+  Tmux->>Ytta: focus hook
+  Ytta->>Tmux: idle ○
+```
+
 What the hooks miss and how ytta repairs it, and what each hook costs: [How it works](docs/guide/how-it-works.md).
 
 ## Learn more
