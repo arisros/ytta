@@ -169,7 +169,8 @@ func runTmuxInit(_ []string) error {
 	popup := []string{"display-popup", "-E", "-w", "90%", "-h", "70%"}
 	if verr != nil || tmuxAtLeast(version, 3, 3) {
 		// The border style and the title arrived in 3.3; 3.2 gets a plain popup.
-		popup = append(popup, "-b", "rounded", "-T", " agents ")
+		// The terminal's own background, so the panels' greys read as they do in the sidebar.
+		popup = append(popup, "-b", "rounded", "-T", " agents ", "-s", "bg=terminal")
 	}
 
 	var cmds [][]string

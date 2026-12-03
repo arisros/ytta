@@ -543,7 +543,7 @@ func TestPopupShowsTheSelectedAgentsScreen(t *testing.T) {
 		t.Fatalf("rendered %d lines for a 30-line screen", len(lines))
 	}
 	view := strings.Join(lines, "\n")
-	for _, want := range []string{"── deploy · permission Bash ──", "rm -rf build", "❯ 1. Yes"} {
+	for _, want := range []string{" deploy · permission Bash ", "rm -rf build", "❯ 1. Yes"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("popup lacks %q:\n%s", want, view)
 		}
@@ -587,7 +587,7 @@ func TestComposeSendsOnEnterAndEscDrops(t *testing.T) {
 	l.Handle(Key{Rune: 'p'})
 	// Keys that are commands elsewhere are text here.
 	typeKeys(l, "quit x 1/")
-	if foot := Popup(l, 80, 10)[9]; !strings.Contains(foot, "to api > ") || !strings.Contains(foot, "quit x 1/▏") {
+	if foot := Popup(l, 80, 10)[9]; !strings.Contains(foot, "to api") || !strings.Contains(foot, "quit x 1/▏") {
 		t.Errorf("footer does not show the draft: %q", Popup(l, 80, 10)[9])
 	}
 	l.Handle(Key{Name: "backspace"})
@@ -768,7 +768,7 @@ func TestRenameCopyAndTimeline(t *testing.T) {
 	l.SetPreview("%1", "Which database?\n❯ 1. Postgres\n  2. Redis\n")
 	l.Timeline = []string{"e1", "e2", "e3", "e4", "14:05:12  running -> waiting  Permission  question"}
 	view := strings.Join(Popup(l, 100, 34), "\n")
-	for _, want := range []string{"── billing fix · question · session 2h ──", "running -> waiting", "❯ 1. Postgres", "e2"} {
+	for _, want := range []string{" billing fix · question · session 2h ", "running -> waiting", "❯ 1. Postgres", "e2"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("popup lacks %q:\n%s", want, view)
 		}

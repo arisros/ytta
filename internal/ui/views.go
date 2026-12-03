@@ -278,11 +278,12 @@ func (l *List) Handle(k Key) Outcome {
 // Popup renders the all-sessions list.
 func Popup(l *List, w, h int) []string {
 	rows := l.Visible()
-	lines := []string{Fit(" "+bold+"agents"+reset+"   "+Summary(Counts(l.All), true), w)}
+	const faint = "\x1b[38;5;245m"
+	lines := []string{panel(headBg, " "+chip+"  "+faint+"agents"+reset+"   "+Summary(Counts(l.All), true), w)}
 	if plan := Plan(LimitsFor(l.All, l.Limits), l.now(), true); plan != "" {
-		lines = append(lines, Fit(" "+bold+"limits"+reset+"   "+plan, w))
+		lines = append(lines, panel(limitsBg, "        "+faint+"limits"+reset+"   "+plan, w))
 	}
-	lines = append(lines, dim+strings.Repeat("─", w)+reset)
+	lines = append(lines, shade("▀", w))
 	// " ◆ " + state + age + target + name + ctx + tokens + cost + folder,
 	// one space between columns.
 	// The last column is the folder, and grows to hold a branch once any
@@ -346,7 +347,7 @@ func Popup(l *List, w, h int) []string {
 	if shown > 0 {
 		lines = append(lines, previewLines(l, w, shown)...)
 	}
-	lines = append(lines, footer(l, w, "enter jump · / filter · a attention · p send · 1-9 answer · i interrupt · s seen · y copy · r rename · x kill · q close"))
+	lines = append(lines, panel(footerBg, footer(l, w, "enter jump · / filter · a attention · p send · 1-9 answer · i interrupt · s seen · y copy · r rename · x kill · q close"), w))
 	return lines
 }
 
@@ -364,7 +365,7 @@ func previewLines(l *List, w, n int) []string {
 			title += "· session " + Age(l.now().Sub(time.Unix(r.Started, 0))) + " "
 		}
 	}
-	out := []string{dim + Fit("──"+title+strings.Repeat("─", w), w) + reset}
+	out := []string{panel(headBg, bold+title+reset, w)}
 	// The last few state changes sit above the screen, when there is room
 	// for both.
 	if l.previewing() && n >= 12 {
@@ -416,7 +417,7 @@ func logo(session string, rows []Row, w, h int) []string {
 	}
 	top := func(s string) string { return panel(headBg, ink+" "+s, w) }
 	sub := func(s string) string { return panel(limitsBg, ink+" "+s, w) }
-	name := "\x1b[1;38;5;232;48;5;253m ytta " + reset + headBg + faint + " " + session + ink
+	name := chip + headBg + faint + " " + session + ink
 	if w >= logoMinWidth && h >= logoMinHeight {
 		return []string{
 			top(in(machine.Waiting) + " " + in(machine.Running) + "  " + name),
@@ -509,6 +510,7 @@ const (
 	headBg   = othersBg
 	footerBg = "\x1b[48;5;235m"
 	panelDim = "\x1b[38;5;245m"
+	chip     = "\x1b[1;38;5;232;48;5;253m ytta " + reset
 )
 
 // shade is a half row of dark grey against a panel, its shadow toward the list.
@@ -537,25 +539,54 @@ func footer(l *List, w int, help string) string {
 		if r, ok := l.Selected(); ok {
 			to = r.Name
 		}
-		return " " + Fit(dim+"to "+to+" > "+reset+l.Draft+"▏", w-1)
+		return field("send", "to "+to, l.Draft+"▏", w)
 	}
 	if l.Renaming {
-		return " " + Fit(dim+"name (empty to reset) > "+reset+l.Draft+"▏", w-1)
+		return field("rename", "empty to reset", l.Draft+"▏", w)
 	}
 	if l.Note != "" {
 		return " " + Fit(l.Note, w-1)
-	}
-	if l.Attention && !l.Filtering && l.Filter == "" {
-		help = "needing you only, a for all · " + help
 	}
 	if l.Filtering || l.Filter != "" {
 		cursor := ""
 		if l.Filtering {
 			cursor = "▏"
 		}
-		return " /" + Fit(l.Filter+cursor, w-2)
+		return field("/", "", l.Filter+cursor, w)
 	}
-	return dim + " " + Fit(help, w-1) + reset
+	lead := " "
+	if l.Attention {
+		lead = " \x1b[33mneeding you only\x1b[39m  "
+		help = "a all · " + help
+	}
+	return Fit(lead+hints(help), w)
+}
+
+// key is a key's chip in the footer, so what can be pressed stands out from what it does.
+func key(k string) string {
+	return "\x1b[1;30;41m " + k + " " + reset
+}
+
+// hints turns "enter jump · p send" into key chips, each followed by what it does.
+func hints(help string) string {
+	var out []string
+	for item := range strings.SplitSeq(help, " · ") {
+		k, what, _ := strings.Cut(item, " ")
+		if what != "" {
+			what = " " + dim + what + reset
+		}
+		out = append(out, key(k)+what)
+	}
+	return strings.Join(out, "  ")
+}
+
+// field is a footer prompt: its key, a hint, then the text typed so far in an input box.
+func field(name, hint, text string, w int) string {
+	s := " " + key(name) + " "
+	if hint != "" {
+		s += dim + hint + reset + " "
+	}
+	return Fit(s+"\x1b[48;5;239m"+Fit(" "+text, max(w-Width(s)-1, 1))+reset, w)
 }
 
 func stripReset(s string) string {

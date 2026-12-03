@@ -1438,7 +1438,7 @@ func TestRenameCopyTimelineAndAttention(t *testing.T) {
 	var screen string
 	h.eventually(func() bool {
 		screen = h.tmux("capture-pane", "-p", "-t", popup)
-		return strings.Contains(screen, "── billing · permission Bash ·") && strings.Contains(screen, "running -> waiting") &&
+		return strings.Contains(screen, " billing · permission Bash ·") && strings.Contains(screen, "running -> waiting") &&
 			strings.Contains(screen, "Do you want to proceed?")
 	}, "the popup to show the label, the timeline and the screen")
 	if strings.Contains(screen, "alpha:0."+h.opt(quiet, "pane_index")+" ") || !strings.Contains(screen, "needing you only") {
