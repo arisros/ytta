@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/arisros/ytta/compare/v0.9.0...v0.10.0) (2026-12-03)
+
+
+### Added
+
+* **follow:** open the files Claude Code, Antigravity and opencode edit in one editor per window ([#56](https://github.com/arisros/ytta/issues/56)) ([eb0eb21](https://github.com/arisros/ytta/commit/eb0eb214485c00c88ec558451133bba268d88e14))
+
 ## [0.9.0](https://github.com/arisros/ytta/compare/v0.8.0...v0.9.0) (2026-12-03)
 
 
