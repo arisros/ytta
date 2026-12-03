@@ -178,11 +178,11 @@ ytta only types into a pane whose agent is still running: tmux checks that in th
 
 ### Editor follow
 
-To review what an agent changes as it changes it, `prefix F` in the agent's pane (or `ytta follow on` for every pane) opens each file it edits in an editor beside it, at the changed line. A window gets one editor, shared by all its agents; each jump says which agent, session and branch made it.
+To review what an agent changes as it changes it, `prefix F` in the agent's pane (or `ytta follow on` for every pane) opens each file it edits in an editor beside it, at the changed line. Claude Code, Antigravity CLI and opencode 2 are supported. A window gets one editor, shared by all its agents; an nvim already open in the window is used instead of a new one.
 
-With several agents in a window, only the one you focused last moves the cursor. The others' edits go to a quickfix list titled `ytta edits` (`:copen`), which also keeps every jump, so you can review what each agent touched.
+With several agents in a window, only the one you focused last moves the cursor: its border reads `✎ follow`, the others that follow read `✎ queue`, and the editor's reads `✎ nvim · follows ▲ agy`. Every edit goes to a quickfix list titled `ytta edits` (`:copen`) with the agent, session and branch that made it, so you can review what each agent touched.
 
-The editor is `@ytta-editor` when set, else the one running in most of your panes, else `$VISUAL` or `$EDITOR`, else the first of `nvim`, `hx`, `vim`, `micro`, `kak`, `nano`, `emacs` that is installed. The choice is saved; `e` in the popup or `ytta follow editor hx` changes it. nvim is moved in place and never while you type, and its winbar names the agent and the line; when an agent changes a file you have unsaved edits in, the winbar turns red and says how to resolve it. Other editors open once and later edits show as a message. The editor pane's border reads `✎ nvim · following ✻ name`. An nvim ytta opened quits when the window's last agent ends, unless it has unsaved changes. Claude Code only for now.
+The editor is `@ytta-editor` when set, else the one running in most of your panes, else `$VISUAL` or `$EDITOR`, else the first of `nvim`, `hx`, `vim`, `micro`, `kak`, `nano`, `emacs` that is installed. The choice is saved; `e` in the popup or `ytta follow editor hx` changes it. nvim is moved in place and never while you type, and its winbar reads `calc.go:30  ▲ agy`; when an agent changes a file you have unsaved edits in, the winbar turns red and says how to resolve it. Other editors open once and later edits show as a message. An nvim ytta opened quits when the window's last followed agent ends, unless it has unsaved changes; one you opened is never closed. Antigravity sends no session end, so its editor stays open.
 
 The sidebar keeps its place as the full-height left column: it follows you to other windows, comes back after `swap-pane`, `rotate-window` or a layout change, restores its width when squeezed, and leaves a window once it is the only pane left.
 
@@ -336,7 +336,7 @@ Integration tests start their own `tmux -L ytta-test-*` servers and never touch 
 - [x] Codex, Gemini CLI and opencode
 - [x] Copilot CLI, Droid, Qwen Code, Kilo Code CLI, Pi, Kimi Code CLI and Hermes Agent, from their documentation
 - [x] a preview you can answer from, `ytta send`, `ytta wait`, `ytta events --follow`
-- [x] editor follow for Claude Code: the files it edits open in one editor per window
+- [x] editor follow for Claude Code, Antigravity CLI and opencode 2: the files they edit open in one editor per window
 - [ ] editor follow for the other agents, from recorded edit payloads, and ytta-porter.nvim
 - [ ] recorded sessions for Codex, Gemini CLI, opencode, Copilot CLI, Droid, Qwen Code, Kilo Code CLI, Pi, Kimi Code CLI and Hermes Agent, to replace what was read from their documentation
 - [ ] recordings of the Claude Code cases still missing: resume, compaction, a crash, a failed tool, an elicitation

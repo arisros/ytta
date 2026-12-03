@@ -24,6 +24,7 @@ var Agy = Agent{
 	Classify: classifyAgy,
 	Evidence: agyLastLine,
 	Detect:   isAgy,
+	Edit:     agyEdit,
 }
 
 // AgyFlatEvents are the Antigravity hook events configured as flat handler lists.

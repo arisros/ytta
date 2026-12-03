@@ -2,6 +2,49 @@ package agent
 
 import "testing"
 
+func TestAgyEdit(t *testing.T) {
+	cases := []struct {
+		in   string
+		want EditTarget
+		ok   bool
+	}{
+		{`{"hookEventName":"PostToolUse","error":"","toolCall":{"name":"edit_file","args":{"Path":"/r/a.go","Target":"x","Replacement":"\nfunc Mod() {\n}"}}}`,
+			EditTarget{File: "/r/a.go", Needle: "func Mod() {"}, true},
+		{`{"hookEventName":"PostToolUse","error":"","toolCall":{"name":"write_file","args":{"Path":"/r/u.go","Content":"package calc\n","Overwrite":false}}}`,
+			EditTarget{File: "/r/u.go", Needle: "package calc"}, true},
+		{`{"hookEventName":"PostToolUse","error":"denied","toolCall":{"name":"edit_file","args":{"Path":"/r/a.go"}}}`, EditTarget{}, false},
+		{`{"hookEventName":"PostToolUse","error":"","toolCall":{"name":"read_file","args":{"Path":"/r/a.go"}}}`, EditTarget{}, false},
+		{`{"hookEventName":"PreToolUse","toolCall":{"name":"edit_file","args":{"Path":"/r/a.go"}}}`, EditTarget{}, false},
+	}
+	for _, c := range cases {
+		got, ok := Agy.Edit([]byte(c.in))
+		if got != c.want || ok != c.ok {
+			t.Errorf("%s\n got %+v %v, want %+v %v", c.in, got, ok, c.want, c.ok)
+		}
+	}
+}
+
+func TestOpenCodeEdit(t *testing.T) {
+	cases := []struct {
+		in   string
+		want EditTarget
+		ok   bool
+	}{
+		{`{"hook_event_name":"PostToolUse","tool_name":"edit","tool_input":{"path":"/r/a.go","needle":"func Pow() {"}}`,
+			EditTarget{File: "/r/a.go", Needle: "func Pow() {"}, true},
+		{`{"hook_event_name":"PostToolUse","tool_name":"edit","tool_input":{"path":"/r/a.go","needle":"","line":29}}`,
+			EditTarget{File: "/r/a.go", Line: 29}, true},
+		{`{"hook_event_name":"PostToolUse"}`, EditTarget{}, false},
+		{`{"hook_event_name":"PreToolUse","tool_name":"edit","tool_input":{"path":"/r/a.go"}}`, EditTarget{}, false},
+	}
+	for _, c := range cases {
+		got, ok := OpenCode.Edit([]byte(c.in))
+		if got != c.want || ok != c.ok {
+			t.Errorf("%s\n got %+v %v, want %+v %v", c.in, got, ok, c.want, c.ok)
+		}
+	}
+}
+
 func TestClaudeEdit(t *testing.T) {
 	cases := []struct {
 		in   string

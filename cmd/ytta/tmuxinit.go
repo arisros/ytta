@@ -47,6 +47,10 @@ func paneIconFormat(running string) string {
 }
 
 // paneHeaderFormat is an agent pane's border bar in its color, red while waiting; empty elsewhere.
+const followOn = `#{||:#{==:#{@ytta_follow_pane},on},#{&&:#{!=:#{@ytta_follow_pane},off},#{@ytta_follow_all}}}`
+
+const followMark = `#{?` + followOn + `,#{?#{==:#{pane_id},#{@ytta_followed}},✎ follow ,✎ queue },}`
+
 func paneHeaderFormat() string {
 	bg, mark := "colour255", "#{@ytta_agent}"
 	for i := len(agent.All) - 1; i >= 0; i-- {
@@ -61,10 +65,10 @@ func paneHeaderFormat() string {
 	}
 	style := `#{?#{==:#{@ytta_state},waiting},#[fill=red bg=red fg=brightwhite],#[fill=` + bg + ` bg=` + bg + ` fg=black]}`
 	glyph := `#{?#{==:#{@ytta_state},waiting},◆,#{?#{==:#{@ytta_state},done},✔,#{?#{==:#{@ytta_state},running},●,○}}}`
-	editor := `#[fill=colour236 bg=colour236 fg=colour250]#{?pane_active,#[bold],} ✎ #{pane_current_command} · ` +
-		`#{?#{@ytta_editor_for},following #{@ytta_editor_for},ytta follow} `
+	editor := `#[fill=colour236 bg=colour236 fg=colour250]#{?pane_active,#[bold],} ✎ #{pane_current_command}` +
+		`#{?#{@ytta_editor_for}, · follows #{@ytta_editor_for},} `
 	return `#{?#{@ytta_editor},` + editor + `,#{?#{&&:#{E:@ytta_alive},#{@ytta_agent}},` + style +
-		`#{?pane_active,#[bold],} ` + glyph + ` ` + mark + ` · #{b:pane_current_path} ,}}`
+		`#{?pane_active,#[bold],} ` + glyph + ` ` + mark + ` · #{b:pane_current_path} ` + followMark + `,}}`
 }
 
 func windowIconFormat(running string) string {
@@ -224,11 +228,18 @@ func runTmuxInit(_ []string) error {
 	if k := values["@ytta-follow-key"]; k != "" {
 		cmds = append(cmds, []string{"bind-key", k, "run-shell", "-b", bin + " follow toggle --pane #{pane_id}"})
 	}
-	if err := follow.ClearPanes(store.Root()); err != nil {
-		return err
+	if live, err := c.ListPanes(); err == nil {
+		if err := follow.ClearPanes(store.Root(), live); err != nil {
+			return err
+		}
 	}
 	if err := follow.SetAll(store.Root(), values["@ytta-editor-follow"] == "on"); err != nil {
 		return err
+	}
+	if values["@ytta-editor-follow"] == "on" {
+		cmds = append(cmds, []string{"set-option", "-g", "@ytta_follow_all", "1"})
+	} else {
+		cmds = append(cmds, []string{"set-option", "-gu", "@ytta_follow_all"})
 	}
 
 	// Looking at a done agent makes it idle. The condition runs inside tmux,
@@ -239,7 +250,7 @@ func runTmuxInit(_ []string) error {
 	}
 	for _, h := range []string{"pane-focus-in", "after-select-pane"} {
 		cmds = append(cmds, []string{"set-hook", "-g", h + "[76]",
-			`if-shell -F "#{@ytta_state}" "set-option -Fw @ytta_followed '#{pane_id}'"`})
+			`if-shell -F "#{&&:#{@ytta_state},` + followOn + `}" "set-option -Fw @ytta_followed '#{pane_id}'"`})
 	}
 	// Leaving a busy agent is when a silent Esc or denial just happened there.
 	cmds = append(cmds, []string{"set-hook", "-g", "pane-focus-out" + hookIndex,

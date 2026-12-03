@@ -40,7 +40,13 @@ func TestFollowOpensTheEditedFileOncePerWindow(t *testing.T) {
 		t.Fatal("follow is off by default, yet an editor opened")
 	}
 
+	if strings.Contains(h.opt(a, "E:@ytta_pane_header"), "✎") {
+		t.Error("the follow mark shows while follow is off")
+	}
 	h.ytta("", "follow", "on")
+	if !strings.Contains(h.opt(a, "E:@ytta_pane_header"), "✎") {
+		t.Error("no follow mark in the agent's header with follow on")
+	}
 	h.hook(a, "PostToolUse", editPayload(file, "func B() {"))
 	h.eventually(func() bool {
 		b, _ := os.ReadFile(out)
@@ -58,10 +64,53 @@ func TestFollowOpensTheEditedFileOncePerWindow(t *testing.T) {
 	}
 
 	h.ytta("", "follow", "off", "--pane", a)
+	if strings.Contains(h.opt(a, "E:@ytta_pane_header"), "✎") || !strings.Contains(h.opt(b, "E:@ytta_pane_header"), "✎") {
+		t.Error("a pane turned off must lose the mark while the others keep it")
+	}
 	h.tmux("kill-pane", "-t", h.tmux("list-panes", "-t", a, "-f", "#{@ytta_editor}", "-F", "#{pane_id}"))
 	h.hook(a, "PostToolUse", editPayload(file, "func B() {"))
 	h.hook(b, "PostToolUse", editPayload(file, "func B() {"))
 	h.eventually(func() bool { return h.opt(a, "window_panes") == "4" }, "an editor for the pane still followed")
+}
+
+func TestFollowAdoptsYourOwnNvim(t *testing.T) {
+	if _, err := exec.LookPath("nvim"); err != nil {
+		t.Skip("nvim not installed")
+	}
+	h := newHarness(t)
+	dir, err := os.MkdirTemp("", "ytta-follow-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	file := filepath.Join(dir, "a.go")
+	if err := os.WriteFile(file, []byte("package a\n\nfunc B() {\n}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mine := h.tmux("split-window", "-d", "-t", "alpha", "-P", "-F", "#{pane_id}", "nvim -u NONE -i NONE -n")
+	h.eventually(func() bool { return h.opt(mine, "pane_current_command") == "nvim" }, "your nvim running")
+	h.ytta("", "follow", "on")
+	a := h.agent("alpha")
+	h.hook(a, "SessionStart", `,"source":"startup"`)
+	h.eventually(func() bool {
+		h.hook(a, "PostToolUse", editPayload(file, "func B() {"))
+		return h.opt(mine, "@ytta_editor") == "nvim"
+	}, "your nvim adopted as the editor")
+	if n := h.opt(a, "window_panes"); n != "3" {
+		t.Fatalf("%s panes: an editor was spawned next to your own nvim", n)
+	}
+	sock := h.opt(mine, "@ytta_editor_sock")
+	h.eventually(func() bool {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		got, _ := exec.CommandContext(ctx, "nvim", "--server", sock, "--remote-expr", `expand('%:t') .. ':' .. line('.')`).Output()
+		return strings.TrimSpace(string(got)) == "a.go:3"
+	}, "your nvim moved to a.go:3")
+	h.hook(a, "SessionEnd", `,"reason":"other"`)
+	time.Sleep(500 * time.Millisecond)
+	if h.opt(mine, "pane_current_command") != "nvim" {
+		t.Fatal("ytta closed an nvim it did not open")
+	}
 }
 
 func TestFollowMovesAnOpenNvim(t *testing.T) {
@@ -100,8 +149,15 @@ func TestFollowMovesAnOpenNvim(t *testing.T) {
 	}
 	at := `expand('%:t') .. ':' .. line('.')`
 	ed := h.tmux("list-panes", "-t", a, "-f", "#{@ytta_editor}", "-F", "#{pane_id}")
-	if header := h.opt(ed, "E:@ytta_pane_header"); !strings.Contains(header, "✎ nvim · following ✻") {
+	if header := h.opt(ed, "E:@ytta_pane_header"); !strings.Contains(header, "✎ nvim · follows ✻ claude") {
 		t.Errorf("editor pane header: %q", header)
+	}
+	if header := h.opt(a, "E:@ytta_pane_header"); !strings.Contains(header, "✎ follow") {
+		t.Errorf("the followed agent's header: %q", header)
+	}
+	h.ytta("", "follow", "toggle", "--pane", ed)
+	if _, err := os.Stat(filepath.Join(filepath.Dir(h.state), "follow", "pane-"+strings.TrimPrefix(ed, "%"))); err == nil {
+		t.Error("toggling follow in the editor pane gave the editor a switch")
 	}
 	h.eventually(func() bool { return strings.Contains(nv("&l:winbar"), "one.go:1") }, "the label in the winbar of a fresh nvim")
 
@@ -126,7 +182,17 @@ func TestFollowMovesAnOpenNvim(t *testing.T) {
 	h.hook(b, "PostToolUse", editPayload(one, "func C() {"))
 	h.eventually(func() bool { return nv(at) == "one.go:4" }, "the focused agent moves the cursor")
 
+	restarting := h.agent("alpha")
+	h.hook(restarting, "SessionStart", `,"source":"startup"`)
+	h.ytta("", "follow", "on", "--pane", restarting)
+	h.hook(restarting, "SessionEnd", `,"reason":"other"`)
 	h.hook(a, "SessionEnd", `,"reason":"other"`)
 	h.hook(b, "SessionEnd", `,"reason":"other"`)
-	h.eventually(func() bool { return h.opt(a, "window_panes") == "3" }, "the editor closed with its last agent")
+	time.Sleep(500 * time.Millisecond)
+	if h.opt(a, "window_panes") != "5" {
+		t.Fatal("the editor closed while a pane that still follows was restarting its agent")
+	}
+	h.ytta("", "follow", "off", "--pane", restarting)
+	h.hook(b, "SessionEnd", `,"reason":"other"`)
+	h.eventually(func() bool { return h.opt(a, "window_panes") == "4" }, "the editor closed with its last agent")
 }

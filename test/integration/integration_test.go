@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -1194,6 +1195,16 @@ func TestOpenCodeTUIPlugin(t *testing.T) {
 	if err != nil || !strings.Contains(string(src), "ctx.ui.router.current()") {
 		t.Fatalf("terminal plugin not written: %v\n%s", err, src)
 	}
+	edited, opened := filepath.Join(dir, "a.go"), filepath.Join(dir, "opened")
+	if err := os.WriteFile(edited, []byte("package a\n\nfunc B() {\n}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	editor := filepath.Join(dir, "fakeedit")
+	if err := os.WriteFile(editor, []byte("#!/bin/sh\necho \"$@\" >> "+opened+"\nexec sleep 100000\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h.tmux("set-option", "-g", "@ytta-editor", editor)
+	h.ytta("", "follow", "on")
 	module := filepath.Join(dir, "tui.mjs")
 	if err := os.WriteFile(module, src, 0o600); err != nil {
 		t.Fatal(err)
@@ -1207,10 +1218,10 @@ func TestOpenCodeTUIPlugin(t *testing.T) {
 	steps := []string{
 		``,
 		`ev("session.execution.started", { sessionID: main })
-ev("session.tool.called", { sessionID: main })
+ev("session.tool.called", { sessionID: main, id: "toolu_1", input: { path: ` + strconv.Quote(edited) + `, oldString: "x", newString: "\nfunc B() {" } })
 ev("permission.asked", { id: "per_1", sessionID: main, action: "edit" })`,
 		`ev("permission.replied", { sessionID: main })
-ev("session.tool.success", { sessionID: main })
+ev("session.tool.success", { sessionID: main, id: "toolu_1", metadata: { files: [{ file: "a.go", status: "modified" }] } })
 ev("session.execution.started", { sessionID: "ses_other" })
 ev("session.usage.updated", { sessionID: main, cost: 0.03, tokens: { input: 1000, output: 200, reasoning: 10, cache: { read: 100, write: 0 } } })
 ev("session.execution.succeeded", { sessionID: main })`,
@@ -1272,6 +1283,10 @@ m.default.setup(ctx)
 	if got := state(); got != "done" {
 		t.Fatalf("after session.execution.succeeded: %q, want done (another session's events must not count)", got)
 	}
+	h.eventually(func() bool {
+		b, _ := os.ReadFile(opened)
+		return strings.TrimSpace(string(b)) == "+3 "+edited
+	}, "the file opencode edited open at the changed line")
 	var listed []struct {
 		Usage struct {
 			CostUSD      float64 `json:"cost_usd"`

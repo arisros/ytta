@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/arisros/ytta/internal/agent"
 	"github.com/arisros/ytta/internal/tmux"
 	"github.com/arisros/ytta/internal/ui"
 )
@@ -30,9 +31,13 @@ func TestSwitches(t *testing.T) {
 	if !Wanted(root, "%3") || Wanted(root, "%2") {
 		t.Fatal("a pane turned on must follow while the rest stay off")
 	}
-	must(t, ClearPanes(root))
+	must(t, SetPane(root, "%4", true))
+	must(t, ClearPanes(root, []tmux.Pane{{ID: "%4"}}))
 	if Wanted(root, "%3") {
-		t.Fatal("pane switches survived ClearPanes")
+		t.Fatal("the switch of a pane that is gone survived ClearPanes")
+	}
+	if !Wanted(root, "%4") {
+		t.Fatal("ClearPanes dropped the switch of a live pane")
 	}
 	must(t, SetAll(root, false))
 }
@@ -108,10 +113,14 @@ func TestFollowed(t *testing.T) {
 		{"%9", "%2", "%2"},
 		{"%3", "%2", "%2"},
 	}
+	all := func(string) bool { return true }
 	for _, c := range cases {
-		if got := Followed(rows, "@1", c.focused, c.me); got != c.want {
+		if got := Followed(rows, "@1", c.focused, c.me, all); got != c.want {
 			t.Errorf("Followed(focused %s, me %s) = %s, want %s", c.focused, c.me, got, c.want)
 		}
+	}
+	if got := Followed(rows, "@1", "%1", "%2", func(p string) bool { return p != "%1" }); got != "%2" {
+		t.Errorf("a focused pane with follow off must not hold the cursor: got %s", got)
 	}
 }
 
@@ -130,6 +139,25 @@ func TestChoices(t *testing.T) {
 	}
 }
 
+func TestShort(t *testing.T) {
+	cases := []struct {
+		r    ui.Row
+		want string
+	}{
+		{ui.Row{Pane: tmux.Pane{Agent: "agy", Path: "/r/ytta-follow-playground"}}, "▲ agy"},
+		{ui.Row{Pane: tmux.Pane{Agent: "", Label: "billing fix"}}, "✻ billing fix"},
+		{ui.Row{Pane: tmux.Pane{Agent: "codex"}}, "codex"},
+	}
+	for _, c := range cases {
+		if a, _ := agent.For(c.r.Agent); a.Icon != "" && c.want == "codex" {
+			c.want = a.Icon + " codex"
+		}
+		if got := Short(c.r); got != c.want {
+			t.Errorf("Short(%+v) = %q, want %q", c.r.Pane, got, c.want)
+		}
+	}
+}
+
 func TestLuaStr(t *testing.T) {
 	if got := luaStr("a \"b\" \\c\nd ✻"); got != `"a \"b\" \\c\nd ✻"` {
 		t.Errorf("luaStr = %s", got)
@@ -137,8 +165,8 @@ func TestLuaStr(t *testing.T) {
 }
 
 func TestRevealQuotes(t *testing.T) {
-	got := reveal("/r/it's.go", 3, "✻ bob's fix · claude", true)
-	for _, want := range []string{"'/r/it''s.go'", "'✻ bob''s fix · claude', 1])", ", 3, "} {
+	got := reveal("/r/it's.go", 3, labels{"✻ bob's fix", "✻ bob's fix · claude · s1"}, true)
+	for _, want := range []string{"'/r/it''s.go'", "'✻ bob''s fix', 1, '✻ bob''s fix · claude · s1'])", ", 3, "} {
 		if !strings.Contains(got, want) {
 			t.Errorf("reveal() = %s\nmissing %s", got, want)
 		}

@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/arisros/ytta/internal/agent"
 	"github.com/arisros/ytta/internal/follow"
@@ -33,7 +34,7 @@ func startFollow(raw []byte, p hook.Payload, pane string) error {
 		if !ok {
 			return nil
 		}
-		req = follow.Request{Pane: pane, File: t.File, Needle: t.Needle}
+		req = follow.Request{Pane: pane, File: t.File, Needle: t.Needle, Line: t.Line}
 	} else {
 		return nil
 	}
@@ -75,6 +76,12 @@ func runFollow(args []string) error {
 		return err
 	}
 	root := store.Root()
+	c := tmux.FromEnv()
+	if *pane != "" {
+		if kind, err := c.Run("display-message", "-p", "-t", *pane, "#{@ytta_editor}#{@ytta_sidebar}"); err == nil && strings.TrimSpace(kind) != "" {
+			return say(c, "ytta: editor follow works in an agent's pane")
+		}
+	}
 	var on bool
 	switch mode {
 	case "on":
@@ -86,22 +93,38 @@ func runFollow(args []string) error {
 		return errors.New("usage: ytta follow on|off|toggle [--pane P]")
 	}
 	var err error
-	where := "all panes"
+	state := "off"
+	if on {
+		state = "on"
+	}
+	where, flag := "all panes", []string{"set-option", "-gu", "@ytta_follow_all"}
+	if on {
+		flag = []string{"set-option", "-g", "@ytta_follow_all", "1"}
+	}
+	flags := [][]string{flag}
 	if *pane != "" {
 		err, where = follow.SetPane(root, *pane, on), "this pane"
+		flags = [][]string{{"set-option", "-p", "-t", *pane, "@ytta_follow_pane", state}}
+		followed, _ := c.PaneOption(*pane, "@ytta_followed")
+		switch {
+		case on && followed == "":
+			flags = append(flags, []string{"set-option", "-w", "-t", *pane, "@ytta_followed", *pane})
+		case !on && followed == *pane:
+			flags = append(flags, []string{"set-option", "-wu", "-t", *pane, "@ytta_followed"})
+		}
 	} else {
 		err = follow.SetAll(root, on)
 	}
 	if err != nil {
 		return err
 	}
-	state := "off"
-	if on {
-		state = "on"
-	}
-	msg := fmt.Sprintf("ytta: editor follow %s (%s)", state, where)
+	_ = c.Batch(flags)
+	return say(c, fmt.Sprintf("ytta: editor follow %s (%s)", state, where))
+}
+
+func say(c tmux.Client, msg string) error {
 	if os.Getenv("TMUX") != "" {
-		_, err = tmux.FromEnv().Run("display-message", "-d", "1500", msg)
+		_, err := c.Run("display-message", "-d", "1500", msg)
 		return err
 	}
 	fmt.Println(msg)

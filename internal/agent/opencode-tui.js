@@ -31,6 +31,19 @@ function run(args, payload) {
   )
 }
 
+function changedLine(patch) {
+  const lines = patch.split("\n")
+  const at = lines.findIndex((l) => l.startsWith("@@"))
+  const start = at < 0 ? NaN : Number(/\+(\d+)/.exec(lines[at])?.[1])
+  if (!(start > 0)) return 0
+  let n = start
+  for (const l of lines.slice(at + 1)) {
+    if (l.startsWith("+") || l.startsWith("-")) return n
+    n++
+  }
+  return start
+}
+
 export default {
   id: "ytta",
   setup(ctx) {
@@ -76,9 +89,27 @@ export default {
     on("tui.session.select", () => {}, true)
     on("session.viewed", () => {})
     on("session.execution.started", (d, s) => report("UserPromptSubmit", s))
-    on("session.tool.called", (d, s) => report("PreToolUse", s))
-    on("session.tool.success", (d, s) => report("PostToolUse", s))
-    on("session.tool.failed", (d, s) => report("PostToolUse", s))
+    // Only the path and first changed line of a file edit, held until the call ends, for editor follow.
+    const edits = new Map()
+    on("session.tool.called", (d, s) => {
+      const i = d.input ?? {}
+      if (d.id && typeof i.path === "string") {
+        const text = String(i.newString ?? i.content ?? "")
+        edits.set(d.id, { path: i.path, needle: text.split("\n").find((l) => l.trim()) ?? "" })
+      }
+      report("PreToolUse", s)
+    })
+    on("session.tool.success", (d, s) => {
+      const e = edits.get(d.id)
+      edits.delete(d.id)
+      const files = Array.isArray(d.metadata?.files) ? d.metadata.files : []
+      if (e && files.length > 0) e.line = changedLine(String(files[0].patch ?? ""))
+      report("PostToolUse", s, e && files.length > 0 ? { tool_name: "edit", tool_input: e } : undefined)
+    })
+    on("session.tool.failed", (d, s) => {
+      edits.delete(d.id)
+      report("PostToolUse", s)
+    })
     on("permission.asked", (d, s) => report("PermissionRequest", s, { tool_name: String(d.action ?? "") }), true)
     on("permission.replied", (d, s) => report("PermissionReplied", s), true)
     on("form.created", (d, s) => report("PermissionRequest", s, { tool_name: "AskUserQuestion" }), true)

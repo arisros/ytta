@@ -1,6 +1,6 @@
 # Editor follow and ytta-porter
 
-Status: steps 1, 2 and 4 built for Claude Code; 0 (other agents' recordings), 3 and 5 proposed.
+Status: steps 1, 2 and 4 built for Claude Code, Antigravity CLI and opencode 2; 3 and the remaining agents proposed.
 
 ## Problem
 
@@ -97,7 +97,7 @@ The Claude plugin `porter@porter` keeps only the coach `guard` hook; its `follow
 
 | Step | Repo | Delivers | Done when |
 |---|---|---|---|
-| 0 | ytta | fork cost measured (done); recorded edit payloads for Codex, Gemini, opencode | fixtures pass the leak scanner |
+| 0 | ytta | fork cost measured; edit payloads read from live Antigravity 1.5.23 (`edit_file`, `write_file`: `toolCall.args.Path`) and opencode 2.4.3 (`session.tool.called` input `path`, `session.tool.success` `metadata.files` with a patch) sessions (done); Codex, Gemini and the rest still to record | an extractor test per agent from the recorded shape |
 | 1 | ytta | done: `ytta follow` for Claude into nvim and the generic editors, one editor per window, labels, no jump while typing | `TestFollow*` on private servers; `make perf` has an edit case |
 | 2 | ytta | done: detection, saved choice, `e` picker in the popup footer, `ytta doctor` line | picker uses the footer's key chip and the ytta chip highlight |
 | 3 | ytta-porter | rename, `ytta list/send`, `on_edit`, review list, statusline | porter's own follow hook removed |
