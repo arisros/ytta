@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"hash/fnv"
 	"path/filepath"
 	"strings"
 	"time"
@@ -390,17 +391,57 @@ func previewLines(l *List, w, n int) []string {
 	return out
 }
 
+// logoMinHeight and logoMinWidth fit the full mark; below them one glyph stands for it.
+const (
+	logoMinHeight = 18
+	logoMinWidth  = 24
+)
+
+// logo is ytta's mark (docs/img/logo-dark.svg) beside the session and its state counts.
+func logo(session string, rows []Row, w, h int) []string {
+	const paper, ink, faint = "\x1b[48;5;248m", "\x1b[38;5;232m", "\x1b[38;5;237m"
+	glyph := map[string]string{machine.Waiting: "124", machine.Running: "22", machine.Done: "18", machine.Idle: "236"}
+	in := func(state string) string { return "\x1b[38;5;" + glyph[state] + "m" + StyleOf(state).Glyph + ink }
+	c := Counts(rows)
+	var counts []string
+	for _, s := range []string{machine.Waiting, machine.Done, machine.Running, machine.Idle} {
+		if c[s] > 0 {
+			counts = append(counts, fmt.Sprintf("%s%d", in(s), c[s]))
+		}
+	}
+	status := faint + "no agents" + ink
+	if len(counts) > 0 {
+		status = strings.Join(counts, " ")
+	}
+	line := func(s string) string {
+		return Fit(paper+ink+" "+s+strings.Repeat(" ", max(w-1-Width(s), 0))+reset, w)
+	}
+	name := "\x1b[1mytta\x1b[22m" + faint + " · " + session + ink
+	if w >= logoMinWidth && h >= logoMinHeight {
+		return []string{
+			line("│" + in(machine.Waiting) + "│" + in(machine.Running) + "│ " + name),
+			line("│" + in(machine.Done) + "│" + in(machine.Idle) + "│ " + status),
+		}
+	}
+	// One of the four, the same for a session on every redraw.
+	states := []string{machine.Waiting, machine.Running, machine.Done, machine.Idle}
+	hash := fnv.New32a()
+	_, _ = hash.Write([]byte(session))
+	mark := in(states[hash.Sum32()%4])
+	if h < logoMinHeight {
+		return []string{line(mark + " " + name)}
+	}
+	return []string{line(mark + " " + name), line("  " + status)}
+}
+
 // Sidebar renders one session's agents in a narrow column, plus a summary of
 // the other sessions.
 func Sidebar(l *List, others []Row, session string, focused bool, w, h int) []string {
-	lines := []string{
-		Fit(" "+bold+"agents"+reset+dim+" · "+session+reset, w),
-		dim + strings.Repeat("─", w) + reset,
-	}
+	lines := append(logo(session, l.All, w, h), dim+strings.Repeat("─", w)+reset)
 	rows := l.Visible()
 	cur := l.clamp(len(rows))
 	plan := PlanLines(LimitsFor(l.All, l.Limits), l.now(), w-1)
-	body := h - 2 - 3 - len(plan) // header above; plan, other sessions and help below
+	body := h - len(lines) - 3 - len(plan) // header above; plan, other sessions and help below
 	first, last := l.window(rows, cur, focused, body)
 	if first > 0 {
 		lines = append(lines, dim+Fit(fmt.Sprintf("  ↑ %d more", first), w)+reset)

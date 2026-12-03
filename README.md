@@ -42,6 +42,12 @@ set -g window-status-current-format ' #I:#W#{E:@ytta_window_icon} '
 set -g pane-border-format           ' #{pane_title}#{E:@ytta_pane_icon} '
 ```
 
+Or give each agent pane a solid header across its border, in the agent's color and red while it waits, none on the sidebar, which draws ytta's logo itself, and keep yours for other panes:
+
+```tmux
+set -g pane-border-format '#{?#{@ytta_sidebar},,#{?#{E:@ytta_pane_header},#{E:@ytta_pane_header}, #{pane_title} }}'
+```
+
 `prefix a` opens the popup, `prefix e` the sidebar.
 
 ## What it shows

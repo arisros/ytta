@@ -39,6 +39,13 @@ func TestLifecycleAndFormats(t *testing.T) {
 		if icon := h.opt(a, "E:@ytta_pane_icon"); !strings.Contains(icon, s.icon) {
 			t.Errorf("after %s: pane icon %q lacks %s", s.event, icon, s.icon)
 		}
+		bg := "colour173"
+		if s.state == "waiting" {
+			bg = "red"
+		}
+		if header := h.opt(a, "E:@ytta_pane_header"); !strings.Contains(header, s.icon) || !strings.Contains(header, "✻ claude") || !strings.Contains(header, "fill="+bg) {
+			t.Errorf("after %s: pane header %q, want %s, ✻ claude and fill=%s", s.event, header, s.icon, bg)
+		}
 	}
 	if icon := h.opt(a, "E:@ytta_window_icon"); !strings.Contains(icon, "✔") {
 		// Everything the icon is computed from, and what moved the state.
@@ -54,6 +61,9 @@ func TestLifecycleAndFormats(t *testing.T) {
 	h.hook(a, "SessionEnd", `,"reason":"prompt_input_exit"`)
 	if got := h.opt(a, "@ytta_state"); got != "" {
 		t.Errorf("state after SessionEnd = %q", got)
+	}
+	if header := h.opt(a, "E:@ytta_pane_header"); header != "" {
+		t.Errorf("pane header after SessionEnd = %q", header)
 	}
 }
 

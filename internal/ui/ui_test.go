@@ -203,6 +203,34 @@ func TestRunningPulsesOthersDoNot(t *testing.T) {
 	}
 }
 
+func TestSidebarLogoOnlyWhenTall(t *testing.T) {
+	l := &List{All: Agents([]tmux.Pane{pane("%1", "a", "1", "idle", "2.1.284", "✳ fix", 0)}, now), Now: now}
+	strip := regexp.MustCompile(`\x1b\[[0-9;]*m`)
+	tall := strip.ReplaceAllString(strings.Join(Sidebar(l, nil, "a", false, 34, 30), "\n"), "")
+	if !strings.Contains(tall, "│◆│●│ ytta · a") || !strings.Contains(tall, "│✔│○│ ○1") || !strings.Contains(tall, "✻ fix") {
+		t.Errorf("tall sidebar lacks the logo or its row:\n%s", tall)
+	}
+	busy := &List{All: Agents([]tmux.Pane{
+		pane("%1", "a", "1", "waiting", "2.1.284", "✳ ask", 0),
+		pane("%2", "a", "2", "done", "2.1.284", "✳ end", 0),
+		pane("%3", "a", "3", "done", "2.1.284", "✳ end2", 0),
+	}, now), Now: now}
+	if side := strip.ReplaceAllString(strings.Join(Sidebar(busy, nil, "a", false, 34, 30), "\n"), ""); !strings.Contains(side, "◆1 ✔2") || strings.Contains(side, "○0") {
+		t.Errorf("logo line lacks the state counts:\n%s", side)
+	}
+	short := strings.Split(strip.ReplaceAllString(strings.Join(Sidebar(l, nil, "a", false, 34, 14), "\n"), ""), "\n")
+	if strings.Contains(short[0], "│") || !strings.Contains(short[0], " ytta · a") || !strings.HasPrefix(short[1], "──") {
+		t.Errorf("short sidebar: want one line, one glyph:\n%s", strings.Join(short, "\n"))
+	}
+	narrow := strings.Split(strip.ReplaceAllString(strings.Join(Sidebar(l, nil, "a", false, 20, 30), "\n"), ""), "\n")
+	if strings.Contains(narrow[0], "│") || !strings.Contains(narrow[0], " ytta · a") || !strings.Contains(narrow[1], "○1") {
+		t.Errorf("narrow sidebar: want one glyph and the counts:\n%s", strings.Join(narrow, "\n"))
+	}
+	if again := strip.ReplaceAllString(Sidebar(l, nil, "a", false, 20, 30)[0], ""); again != narrow[0] {
+		t.Errorf("the glyph changed between redraws: %q then %q", narrow[0], again)
+	}
+}
+
 func TestSidebarScrollsWithCursor(t *testing.T) {
 	var panes []tmux.Pane
 	for i := 0; i < 20; i++ {
