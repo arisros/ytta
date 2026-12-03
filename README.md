@@ -61,7 +61,23 @@ You also hear Ping when an agent starts waiting and Funk when it finishes, only 
 
 `prefix F` in an agent's pane opens what it edits in nvim (or hx, vim, micro, kak, nano, emacs) beside it. One editor per window, shared by its agents: the one you focused last moves the cursor, the others' edits queue in a quickfix list, and the cursor never moves while you type. An nvim you already have open is used instead of a new one. Works with Claude Code, Antigravity CLI and opencode 2 so far. More in [Editor follow](docs/guide/editor-follow.md).
 
-In nvim, [ytta-porter.nvim](https://github.com/arisros/ytta-porter.nvim) adds a review list per agent and sends the code under your cursor to any agent in the window.
+### In nvim: ytta-porter
+
+[ytta-porter.nvim](https://github.com/arisros/ytta-porter.nvim) is ytta's nvim client: a review list of the edits per agent, and the code under your cursor sent to any agent in the window. With lazy.nvim:
+
+```lua
+{
+  "arisros/ytta-porter.nvim",
+  version = "*",
+  opts = {},
+  keys = {
+    { "<leader>aq", "<Cmd>YttaPorter ask<CR>", mode = { "n", "x" }, desc = "Ask the agent about this" },
+    { "<leader>ae", "<Cmd>YttaPorter edits<CR>", desc = "Review the agents' edits" },
+  },
+}
+```
+
+Then `<leader>aq` on a function asks the agent in the window about it, and `<leader>ae` lists what the agents edited. Every command is in [its guide](https://github.com/arisros/ytta-porter.nvim/blob/main/docs/guide.md).
 
 ## Learn more
 
