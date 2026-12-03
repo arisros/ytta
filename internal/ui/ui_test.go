@@ -207,7 +207,7 @@ func TestSidebarLogoOnlyWhenTall(t *testing.T) {
 	l := &List{All: Agents([]tmux.Pane{pane("%1", "a", "1", "idle", "2.1.284", "✳ fix", 0)}, now), Now: now}
 	strip := regexp.MustCompile(`\x1b\[[0-9;]*m`)
 	tall := strip.ReplaceAllString(strings.Join(Sidebar(l, nil, "a", false, 34, 30), "\n"), "")
-	if !strings.Contains(tall, "│◆│●│ ytta · a") || !strings.Contains(tall, "│✔│○│ ○1") || !strings.Contains(tall, "✻ fix") {
+	if !strings.Contains(tall, " ◆ ●   ytta  a") || !strings.Contains(tall, " ✔ ○   ○ 1") || !strings.Contains(tall, "✻ fix") {
 		t.Errorf("tall sidebar lacks the logo or its row:\n%s", tall)
 	}
 	busy := &List{All: Agents([]tmux.Pane{
@@ -215,15 +215,15 @@ func TestSidebarLogoOnlyWhenTall(t *testing.T) {
 		pane("%2", "a", "2", "done", "2.1.284", "✳ end", 0),
 		pane("%3", "a", "3", "done", "2.1.284", "✳ end2", 0),
 	}, now), Now: now}
-	if side := strip.ReplaceAllString(strings.Join(Sidebar(busy, nil, "a", false, 34, 30), "\n"), ""); !strings.Contains(side, "◆1 ✔2") || strings.Contains(side, "○0") {
+	if side := strip.ReplaceAllString(strings.Join(Sidebar(busy, nil, "a", false, 34, 30), "\n"), ""); !strings.Contains(side, "◆ 1  ✔ 2") || strings.Contains(side, "○ 0") {
 		t.Errorf("logo line lacks the state counts:\n%s", side)
 	}
 	short := strings.Split(strip.ReplaceAllString(strings.Join(Sidebar(l, nil, "a", false, 34, 14), "\n"), ""), "\n")
-	if strings.Contains(short[0], "│") || !strings.Contains(short[0], " ytta · a") || !strings.HasPrefix(short[1], "──") {
+	if strings.Contains(short[0], "│") || !strings.Contains(short[0], " ytta  a") || !strings.HasPrefix(short[1], "▀▀") || !strings.Contains(short[2], "✻ fix") {
 		t.Errorf("short sidebar: want one line, one glyph:\n%s", strings.Join(short, "\n"))
 	}
 	narrow := strings.Split(strip.ReplaceAllString(strings.Join(Sidebar(l, nil, "a", false, 20, 30), "\n"), ""), "\n")
-	if strings.Contains(narrow[0], "│") || !strings.Contains(narrow[0], " ytta · a") || !strings.Contains(narrow[1], "○1") {
+	if strings.Contains(narrow[0], "│") || !strings.Contains(narrow[0], " ytta  a") || !strings.Contains(narrow[1], "○ 1") {
 		t.Errorf("narrow sidebar: want one glyph and the counts:\n%s", strings.Join(narrow, "\n"))
 	}
 	if again := strip.ReplaceAllString(Sidebar(l, nil, "a", false, 20, 30)[0], ""); again != narrow[0] {
@@ -782,5 +782,21 @@ func TestRenameCopyAndTimeline(t *testing.T) {
 	// A short preview keeps the screen and drops the timeline.
 	if view := strings.Join(Popup(l, 100, 15), "\n"); strings.Contains(view, "running -> waiting") || !strings.Contains(view, "❯ 1. Postgres") {
 		t.Errorf("short popup:\n%s", view)
+	}
+}
+
+func TestResetsAtLeadsWithTheHour(t *testing.T) {
+	day := time.Date(2026, 12, 3, 9, 0, 0, 0, time.Local)
+	for _, c := range []struct {
+		at   time.Time
+		want string
+	}{
+		{day.Add(11*time.Hour + 40*time.Minute), "20:40 today"},
+		{day.Add(16 * time.Hour), "01:00 Fri"},
+		{day.Add(5*24*time.Hour + 11*time.Hour), "20:00 Tue"},
+	} {
+		if got := resetsAt(c.at, day); got != c.want {
+			t.Errorf("resetsAt(%s) = %q, want %q", c.at, got, c.want)
+		}
 	}
 }
