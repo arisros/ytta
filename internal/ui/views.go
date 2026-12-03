@@ -75,7 +75,22 @@ type List struct {
 	Limits []usage.Limits
 	// Now is the clock the views render ages and resets against.
 	Now time.Time
+	// Editors are the choices of an open editor picker; Picking is the one under the cursor.
+	Editors []string
+	Picking int
 }
+
+// PickEditor opens the editor picker on choices, with the cursor on current.
+func (l *List) PickEditor(choices []string, current string) {
+	l.Editors, l.Picking = choices, 0
+	for i, c := range choices {
+		if c == current {
+			l.Picking = i
+		}
+	}
+}
+
+func (l *List) picking() bool { return len(l.Editors) > 0 && l.Picking >= 0 }
 
 // Visible is All narrowed by the filter and the attention toggle.
 func (l *List) Visible() []Row { return Filter(l.All, l.Filter, l.Attention) }
@@ -130,6 +145,10 @@ const (
 	Copy
 	// Rename labels the agent List.Reply; empty removes the label.
 	Rename
+	// Editors asks the caller for the editor choices, to open the picker with PickEditor.
+	Editors
+	// Editor saves List.Reply as the editor for editor follow.
+	Editor
 )
 
 // SetPreview stores pane's screen for the popup to show, without the blank
@@ -162,7 +181,7 @@ func (l *List) Handle(k Key) Outcome {
 		return Stay
 	case "click":
 		i, ok := l.hit[k.Y]
-		if !ok || l.Confirming || l.Composing || l.Renaming || l.Filtering {
+		if !ok || l.Confirming || l.Composing || l.Renaming || l.Filtering || l.picking() {
 			return Stay
 		}
 		l.Cursor, l.scrolled, l.Note = i, false, ""
@@ -174,6 +193,22 @@ func (l *List) Handle(k Key) Outcome {
 		l.Confirming = false
 		if k.Rune == 'y' || k.Rune == 'Y' {
 			return l.pending
+		}
+		return Stay
+	}
+	if l.picking() {
+		switch {
+		case k.Name == "left" || k.Rune == 'h' || k.Name == "shift-tab":
+			l.Picking = (l.Picking + len(l.Editors) - 1) % len(l.Editors)
+		case k.Name == "right" || k.Rune == 'l' || k.Name == "tab":
+			l.Picking = (l.Picking + 1) % len(l.Editors)
+		case k.Name == "enter":
+			l.Reply, l.Editors = l.Editors[l.Picking], nil
+			return Editor
+		case k.Name == "esc" || k.Rune == 'q':
+			l.Editors = nil
+		case k.Name == "ctrl-c":
+			return Quit
 		}
 		return Stay
 	}
@@ -263,6 +298,8 @@ func (l *List) Handle(k Key) Outcome {
 		if _, ok := l.Selected(); ok {
 			return Copy
 		}
+	case k.Rune == 'e' || k.Rune == 'E':
+		return Editors
 	case k.Rune >= '1' && k.Rune <= '9':
 		if r, ok := l.Selected(); ok && r.State == machine.Waiting && l.previewing() {
 			l.Reply = string(k.Rune)
@@ -347,7 +384,7 @@ func Popup(l *List, w, h int) []string {
 	if shown > 0 {
 		lines = append(lines, previewLines(l, w, shown)...)
 	}
-	lines = append(lines, panel(footerBg, footer(l, w, "enter jump · / filter · a attention · p send · 1-9 answer · i interrupt · s seen · y copy · r rename · x kill · q close"), w))
+	lines = append(lines, panel(footerBg, footer(l, w, "enter jump · / filter · a attention · p send · 1-9 answer · i interrupt · s seen · y copy · r rename · x kill · e editor · q close"), w))
 	return lines
 }
 
@@ -543,6 +580,17 @@ func footer(l *List, w int, help string) string {
 	}
 	if l.Renaming {
 		return field("rename", "empty to reset", l.Draft+"▏", w)
+	}
+	if l.picking() {
+		s := " " + key("editor") + " " + dim + "← → choose · enter save" + reset + "  "
+		for i, e := range l.Editors {
+			if i == l.Picking {
+				s += "\x1b[1;38;5;232;48;5;253m " + e + " " + reset + " "
+			} else {
+				s += " " + e + "  "
+			}
+		}
+		return Fit(s, w)
 	}
 	if l.Note != "" {
 		return " " + Fit(l.Note, w-1)

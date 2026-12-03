@@ -19,6 +19,7 @@ var Claude = Agent{
 	Classify: classifyClaude,
 	Evidence: lastLine,
 	Detect:   tmux.IsClaude,
+	Edit:     claudeEdit,
 }
 
 // classifyClaude reads a Claude Code screen. It only concludes from explicit

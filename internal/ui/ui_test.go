@@ -802,3 +802,29 @@ func TestResetsAtLeadsWithTheHour(t *testing.T) {
 		}
 	}
 }
+
+func TestEditorPicker(t *testing.T) {
+	l := &List{All: Agents([]tmux.Pane{pane("%1", "a", "1", "running", "2.1.284", "fix", 0)}, now), Now: now}
+	for _, r := range "eE" {
+		if o := l.Handle(Key{Rune: r}); o != Editors {
+			t.Fatalf("%c = %v, want Editors", r, o)
+		}
+	}
+	l.PickEditor([]string{"nvim", "hx", "vim"}, "hx")
+	foot := Popup(l, 120, 10)[9]
+	if !strings.Contains(foot, "253m hx ") || !strings.Contains(foot, " nvim ") {
+		t.Errorf("picker does not highlight the current editor: %q", foot)
+	}
+	if o := l.Handle(Key{Rune: 'j'}); o != Stay || l.Cursor != 0 {
+		t.Error("list keys leaked through the open picker")
+	}
+	l.Handle(Key{Name: "right"})
+	l.Handle(Key{Name: "right"})
+	if o := l.Handle(Key{Name: "enter"}); o != Editor || l.Reply != "nvim" || l.picking() {
+		t.Errorf("enter after wrapping right twice: %v %q", o, l.Reply)
+	}
+	l.PickEditor([]string{"nvim"}, "nvim")
+	if o := l.Handle(Key{Name: "esc"}); o != Stay || l.picking() {
+		t.Error("esc must close the picker without choosing")
+	}
+}

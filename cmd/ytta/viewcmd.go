@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/arisros/ytta/internal/events"
+	"github.com/arisros/ytta/internal/follow"
 	"github.com/arisros/ytta/internal/git"
 	"github.com/arisros/ytta/internal/store"
 	"github.com/arisros/ytta/internal/tmux"
@@ -152,6 +154,8 @@ func runPopup(args []string) (err error) {
 					_, _ = c.Run("kill-pane", "-t", r.ID)
 					refresh(d, c, l, false)
 				}
+			case ui.Editors, ui.Editor:
+				pickEditor(c, l, o)
 			default:
 				if act(d, c, l, o) {
 					refresh(d, c, l, false)
@@ -168,6 +172,28 @@ func runPopup(args []string) (err error) {
 			shown = ""
 		}
 	}
+}
+
+func pickEditor(c tmux.Client, l *ui.List, o ui.Outcome) {
+	root := store.Root()
+	if o == ui.Editors {
+		panes, _ := c.ListPanes()
+		cur := follow.Editor(c, root, panes)
+		if choices := follow.Choices(cur, exec.LookPath); len(choices) > 0 {
+			l.PickEditor(choices, cur)
+		} else {
+			l.Note = "no terminal editor found"
+		}
+		return
+	}
+	if out, _ := c.Run("show-options", "-gqv", "@ytta-editor"); strings.TrimSpace(out) != "" {
+		l.Note = "@ytta-editor is set in tmux.conf, and it wins over the picker"
+	} else if err := follow.Choose(root, l.Reply); err != nil {
+		l.Note = "editor not saved: " + err.Error()
+	} else {
+		l.Note = "editor follow opens files in " + l.Reply
+	}
+	l.Reply = ""
 }
 
 // preview reads the screen of the agent under the cursor into the list.

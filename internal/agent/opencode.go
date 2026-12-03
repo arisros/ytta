@@ -22,6 +22,7 @@ var OpenCode = Agent{
 	Icon:  "⊡",
 	Color: "250",
 	Map:   mapOpenCode,
+	Edit:  opencodeEdit,
 }
 
 // OpenCodePlugin is the plugin's source. __YTTA__ stands for the path of the

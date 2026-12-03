@@ -11,7 +11,8 @@ issue first so we can agree on the shape.
   markers; when unsure, the state is left alone.
 - **Nothing private is kept.** Hooks decode the event, the session id and the
   tool name. Prompts, tool arguments and pane titles are never stored, logged
-  or passed to a shell.
+  or passed to a shell. Editor follow is the one reader of a tool argument:
+  the edited file's path goes straight to the editor and is kept nowhere.
 - **Only a live agent is typed into.** Anything ytta sends to a pane goes
   through `ifAlive`, which checks inside tmux, in the same call, that the
   agent is still there.
