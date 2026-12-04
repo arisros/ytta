@@ -22,6 +22,9 @@ Areas worth a close look:
   sends on stdin; session ids are validated before they become file names.
 - **Binary download.** The tpm entrypoint downloads a release archive over
   HTTPS and refuses it unless its SHA-256 matches `checksums.txt` from the
-  same release.
+  same release. That catches a corrupted download, not a replaced release:
+  every archive also carries a build provenance attestation, which
+  `gh attestation verify <archive> --repo arisros/ytta` checks against this
+  repository's release workflow.
 - **Shell commands in tmux.** Hooks and key bindings run the ytta binary
   through `run-shell`; the install path must not contain spaces or quotes.
