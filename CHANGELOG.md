@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/arisros/ytta/compare/v0.10.0...v0.11.0) (2026-12-04)
+
+
+### Added
+
+* **tpm:** release archives carry a build provenance attestation ([#62](https://github.com/arisros/ytta/issues/62)) ([1646f45](https://github.com/arisros/ytta/commit/1646f45c759cf848b08503c2c8172d4e74b41ce2))
+
 ## [0.10.0](https://github.com/arisros/ytta/compare/v0.9.0...v0.10.0) (2026-12-03)
 
 
