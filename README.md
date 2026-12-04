@@ -77,7 +77,7 @@ You also hear Ping when an agent starts waiting and Funk when it finishes, only 
 }
 ```
 
-Then `<leader>aq` on a function asks the agent in the window about it, and `<leader>ae` lists what the agents edited. Every command is in [its guide](https://github.com/arisros/ytta-porter.nvim/blob/main/docs/guide.md).
+Then `<leader>aq` on a function asks the agent in the window about it, and `<leader>ae` lists what the agents edited. Every command is in [its guide](https://github.com/arisros/ytta-porter.nvim/blob/main/doc/guide.md).
 
 ## How it works
 
