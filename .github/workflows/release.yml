@@ -56,6 +56,8 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
+          # A poisoned module cache would end up in the published binaries.
+          cache: false
       - name: verify tests pass at the tag
         run: |
           sudo apt-get update && sudo apt-get install -y tmux
