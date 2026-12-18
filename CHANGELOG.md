@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/arisros/ytta/compare/v0.11.0...v0.11.1) (2026-12-18)
+
+
+### Fixed
+
+* **sidebar:** keep a zoomed window zoomed when the sidebar is squeezed ([#67](https://github.com/arisros/ytta/issues/67)) ([4109466](https://github.com/arisros/ytta/commit/41094668d0f490ccd51d04b239edf6c56137a465))
+
 ## [0.11.0](https://github.com/arisros/ytta/compare/v0.10.0...v0.11.0) (2026-12-04)
 
 
