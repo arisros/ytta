@@ -317,6 +317,12 @@ func sidebarWidth(c tmux.Client) string {
 	return defaultSidebarWidth
 }
 
+// isWindowZoomed matters because resize-pane ends a zoom, and a zoomed window hides the sidebar anyway.
+func isWindowZoomed(c tmux.Client, pane string) bool {
+	out, err := c.Run("display-message", "-p", "-t", pane, "#{window_zoomed_flag}")
+	return err == nil && strings.TrimSpace(out) == "1"
+}
+
 // defaultSidebarWidth is @ytta-sidebar-width when the user sets none.
 const defaultSidebarWidth = "34"
 
@@ -461,7 +467,7 @@ func sidebarRun(c tmux.Client, session string) (err error) {
 
 	for {
 		w, h := t.Size()
-		if w < minSidebarWidth && self != "" {
+		if w < minSidebarWidth && self != "" && !isWindowZoomed(c, self) {
 			// tmux does not protect a pane's width when neighbours are split,
 			// joined or resized; a squeezed sidebar only shows fragments.
 			_, _ = c.Run("resize-pane", "-t", self, "-x", sidebarWidth(c))
