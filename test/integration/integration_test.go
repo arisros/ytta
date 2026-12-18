@@ -560,6 +560,27 @@ func TestSidebarRestoresASqueezedWidth(t *testing.T) {
 	}
 }
 
+// Resizing a pane ends the zoom, so a sidebar hidden behind a zoomed pane
+// must stay squeezed: a remote viewer zooms a pane and shrinks the window.
+func TestSidebarLeavesAZoomedWindowAlone(t *testing.T) {
+	h := newHarness(t)
+	sess, w1 := h.opt("alpha", "session_id"), h.opt("alpha", "window_id")
+	work := h.opt(w1, "pane_id")
+	h.ytta("", "sidebar", "toggle", "--session", sess, "--window", w1)
+	sb := h.tmux("show-options", "-qv", "-t", "alpha", "@ytta_sidebar_pane")
+	h.eventually(func() bool { return h.opt(sb, "pane_width") == "34" }, "sidebar at 34 columns")
+	h.tmux("resize-pane", "-Z", "-t", work)
+	h.tmux("resize-window", "-t", w1, "-x", "16")
+	h.eventually(func() bool {
+		width, err := strconv.Atoi(h.opt(sb, "pane_width"))
+		return err == nil && width < 20
+	}, "the hidden sidebar to be squeezed")
+	time.Sleep(1200 * time.Millisecond)
+	if zoomed := h.opt(w1, "window_zoomed_flag"); zoomed != "1" {
+		t.Errorf("the sidebar ended the zoom of %s", work)
+	}
+}
+
 // Opening a sidebar must not take focus from the pane the user works in:
 // losing focus runs the screen check on that pane.
 func TestSidebarDoesNotStealFocus(t *testing.T) {
