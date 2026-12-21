@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -146,6 +147,56 @@ func TestInputWithoutLimitsKeepsTheLastKnown(t *testing.T) {
 	sessions, limits := Load(dir)
 	if len(sessions) != 2 || len(limits) != 1 || limits[0].Windows[0].UsedPercentage != 31 {
 		t.Errorf("sessions %d, limits %+v", len(sessions), limits)
+	}
+}
+
+func TestAnIdleSessionNeverRollsLimitsBack(t *testing.T) {
+	dir := t.TempDir()
+	five, seven := now.Add(time.Hour).Unix(), now.Add(72*time.Hour).Unix()
+	limits := func(json string) []Window {
+		t.Helper()
+		in, err := Parse(strings.NewReader(json))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := Record(dir, in, "claude", "", now); err != nil {
+			t.Fatal(err)
+		}
+		_, l := Load(dir)
+		return l[0].Windows
+	}
+	both := func(sid string, p5, p7 float64) string {
+		return fmt.Sprintf(`{"session_id":%q,"rate_limits":{"five_hour":{"used_percentage":%v,"resets_at":%d},"seven_day":{"used_percentage":%v,"resets_at":%d}}}`,
+			sid, p5, five, p7, seven)
+	}
+	limits(both("active", 60, 75))
+
+	if w := limits(both("idle", 20, 50)); w[0].UsedPercentage != 60 || w[1].UsedPercentage != 75 {
+		t.Errorf("an idle session's older numbers won: %+v", w)
+	}
+	w := limits(fmt.Sprintf(`{"session_id":"idle","rate_limits":{"seven_day":{"used_percentage":50,"resets_at":%d}}}`, seven))
+	if len(w) != 2 || w[0].Label != "5h" || w[0].UsedPercentage != 60 {
+		t.Errorf("a window missing from one session's report was dropped: %+v", w)
+	}
+
+	next := now.Add(6 * time.Hour).Unix()
+	w = limits(fmt.Sprintf(`{"session_id":"active","rate_limits":{"five_hour":{"used_percentage":3,"resets_at":%d},"seven_day":{"used_percentage":76,"resets_at":%d}}}`, next, seven))
+	if w[0].UsedPercentage != 3 || w[0].ResetsAt.Unix() != next || w[1].UsedPercentage != 76 {
+		t.Errorf("a new window did not replace the old one: %+v", w)
+	}
+	if w := limits(both("idle", 20, 50)); w[0].UsedPercentage != 3 || w[0].ResetsAt.Unix() != next {
+		t.Errorf("an idle session brought back a window that has reset: %+v", w)
+	}
+}
+
+func TestExpiredWindowsAreDropped(t *testing.T) {
+	dir := t.TempDir()
+	in, _ := Parse(strings.NewReader(fmt.Sprintf(`{"rate_limits":{"five_hour":{"used_percentage":90,"resets_at":%d}}}`, now.Add(time.Hour).Unix())))
+	_ = Record(dir, in, "claude", "", now)
+	in, _ = Parse(strings.NewReader(fmt.Sprintf(`{"rate_limits":{"seven_day":{"used_percentage":40,"resets_at":%d}}}`, now.Add(72*time.Hour).Unix())))
+	_ = Record(dir, in, "claude", "", now.Add(2*time.Hour))
+	if _, l := Load(dir); len(l[0].Windows) != 1 || l[0].Windows[0].Label != "7d" {
+		t.Errorf("windows = %+v", l[0].Windows)
 	}
 }
 

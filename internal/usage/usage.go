@@ -219,6 +219,12 @@ func Record(dir string, in Input, agent, pane string, now time.Time) error {
 	if len(l.Windows) == 0 {
 		return nil
 	}
+	if b, err := os.ReadFile(filepath.Join(dir, limitsPrefix+agent+".json")); err == nil {
+		var prev Limits
+		if json.Unmarshal(b, &prev) == nil {
+			l.Windows = merge(prev.Windows, l.Windows, now)
+		}
+	}
 	if err := writeLimits(dir, l); err != nil {
 		return err
 	}
@@ -226,6 +232,43 @@ func Record(dir string, in Input, agent, pane string, now time.Time) error {
 		_ = os.Remove(filepath.Join(dir, "limits.json"))
 	}
 	return nil
+}
+
+// sameWindow absorbs the rounding of reset times between two reports of one window.
+const sameWindow = 5 * time.Minute
+
+// merge combines the stored windows with a report from one of the account's
+// sessions. Every session redraws its status line with the numbers of its
+// own last response, so an idle one reports an older, lower view of the same
+// window: within a window the higher percentage wins, a window that resets
+// later replaces one that resets sooner, and a window the report leaves out
+// is kept until it resets.
+func merge(prev, next []Window, now time.Time) []Window {
+	out := make([]Window, 0, len(prev)+len(next))
+	seen := map[string]bool{}
+	for _, n := range next {
+		seen[n.Label] = true
+		for _, p := range prev {
+			if p.Label != n.Label || p.ResetsAt.IsZero() || n.ResetsAt.IsZero() || !p.ResetsAt.After(now) {
+				continue
+			}
+			switch gap := n.ResetsAt.Sub(p.ResetsAt.Time); {
+			case gap < -sameWindow:
+				n = p
+			case gap <= sameWindow:
+				n.UsedPercentage = max(n.UsedPercentage, p.UsedPercentage)
+			}
+		}
+		out = append(out, n)
+	}
+	for i, p := range prev {
+		if seen[p.Label] || p.ResetsAt.IsZero() || !p.ResetsAt.After(now) {
+			continue
+		}
+		at := min(i, len(out))
+		out = append(out[:at], append([]Window{p}, out[at:]...)...)
+	}
+	return out
 }
 
 // Report is what an agent other than Claude Code tells ytta: a session's
