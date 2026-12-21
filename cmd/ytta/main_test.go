@@ -168,6 +168,32 @@ func TestGoneBinariesFindsAMovedPlugin(t *testing.T) {
 	}
 }
 
+func TestDoctorReportsAgysStatusLine(t *testing.T) {
+	dir := t.TempDir()
+	here := filepath.Join(dir, "ytta")
+	if err := os.WriteFile(here, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(dir, "old", "ytta")
+	for _, c := range []struct {
+		settings string
+		pass     bool
+		says     string
+	}{
+		{`{"statusLine":{"type":"command","command":"` + guarded(here, "statusline --agent agy") + `"}}`, true, "records"},
+		{`{"statusLine":{"type":"command","command":"` + guarded(moved, "statusline --agent agy") + `"}}`, false, moved},
+		{`{"statusLine":{"type":"command","command":"mybar"}}`, false, "yours is kept"},
+		{`{"statusLine":{"type":"","command":"","enabled":true}}`, false, "yours is kept"},
+		{`{}`, false, "not set"},
+		{``, false, "not set"},
+	} {
+		pass, detail := statusLineHealth([]byte(c.settings), "agy")
+		if pass != c.pass || !strings.Contains(detail, c.says) {
+			t.Errorf("%s: got %v %q, want %v and %q", c.settings, pass, detail, c.pass, c.says)
+		}
+	}
+}
+
 func TestWriteWithBackupKeepsASymlink(t *testing.T) {
 	t.Setenv("YTTA_STATE_DIR", filepath.Join(t.TempDir(), "sessions"))
 	dir := t.TempDir()

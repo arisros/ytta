@@ -160,6 +160,11 @@ func runDoctor(_ []string) error {
 				default:
 					check(true, t.title+" hooks", strconv.Itoa(len(events))+" events")
 				}
+				if t.statusLine != nil {
+					settings, _ := os.ReadFile(t.statusLine())
+					pass, detail := statusLineHealth(settings, t.name)
+					check(pass, t.title+" statusLine", detail)
+				}
 			}
 			continue
 		}
@@ -236,6 +241,29 @@ func goneCommandBinaries(commands []string) []string {
 		}
 	}
 	return gone
+}
+
+// statusLineHealth judges the statusLine an agent other than Claude Code
+// reports its context and quota through. Unlike Claude's, a statusLine of the
+// user's own fails: ytta's runs beside the agent's bar, so it never needs one.
+func statusLineHealth(settings []byte, name string) (bool, string) {
+	var parsed struct {
+		StatusLine *struct {
+			Command string `json:"command"`
+		} `json:"statusLine"`
+	}
+	_ = json.Unmarshal(settings, &parsed)
+	fix := "; run ytta install --" + name + " --apply"
+	switch {
+	case parsed.StatusLine == nil:
+		return false, "not set, so context and quota are not shown" + fix
+	case !strings.Contains(parsed.StatusLine.Command, install.Marker):
+		return false, "yours is kept, so context and quota are not shown; remove it, then run ytta install --" + name + " --apply"
+	}
+	if gone := goneCommandBinaries([]string{parsed.StatusLine.Command}); len(gone) > 0 {
+		return false, "it calls " + strings.Join(gone, ", ") + ", which is gone" + fix
+	}
+	return true, "ytta records context and quota"
 }
 
 // tmuxVersion finds "3.5" in "tmux 3.5a", "tmux next-3.6" or "3.3".

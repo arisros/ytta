@@ -48,7 +48,7 @@ type Bucket struct {
 	ResetTime         ResetTime `json:"reset_time"`
 }
 
-var period = map[string]string{"hourly": "1h", "daily": "1d", "weekly": "7d", "monthly": "30d"}
+var period = map[string]string{"hourly": "1h", "5h": "5h", "daily": "1d", "weekly": "7d", "monthly": "30d"}
 
 // quotaWindows labels gemini-weekly as 7d, keeping the prefix only when two buckets share a period.
 func quotaWindows(quota map[string]Bucket) []Window {
