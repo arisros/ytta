@@ -237,12 +237,6 @@ func Record(dir string, in Input, agent, pane string, now time.Time) error {
 // sameWindow absorbs the rounding of reset times between two reports of one window.
 const sameWindow = 5 * time.Minute
 
-// merge combines the stored windows with a report from one of the account's
-// sessions. Every session redraws its status line with the numbers of its
-// own last response, so an idle one reports an older, lower view of the same
-// window: within a window the higher percentage wins, a window that resets
-// later replaces one that resets sooner, and a window the report leaves out
-// is kept until it resets.
 func merge(prev, next []Window, now time.Time) []Window {
 	out := make([]Window, 0, len(prev)+len(next))
 	seen := map[string]bool{}
