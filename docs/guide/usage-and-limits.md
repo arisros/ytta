@@ -11,6 +11,8 @@ flowchart LR
   U --> V[popup columns and limits,<br/>sidebar bars, ytta list]
 ```
 
+Every session of an account reports the same limits, but an idle one redraws with the numbers of its last response. ytta keeps the newest: within a window the highest percentage, a window that resets later over one that resets sooner, and a window one report leaves out until it resets.
+
 ytta reads no transcript files (their format is internal to Claude Code) and calls no API. The cost is Claude Code's own estimate; on a subscription, the 5-hour and 7-day percentages are the numbers that matter.
 
 Any other agent, or a script of yours, reports through `ytta usage`, one JSON object on stdin: a session's numbers, its plan's limits, or both.
