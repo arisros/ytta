@@ -85,13 +85,14 @@ func TestQuotaLabels(t *testing.T) {
 		"gemini-weekly": {RemainingFraction: &half},
 		"3p-weekly":     {RemainingFraction: &half},
 		"gemini-5h":     {RemainingFraction: &half},
+		"3p-5h":         {RemainingFraction: &half},
 		"off":           {},
 	})
 	var labels []string
 	for _, w := range got {
 		labels = append(labels, w.Label)
 	}
-	if strings.Join(labels, ",") != "3p 7d,gemini-5h,gemini 7d" {
+	if strings.Join(labels, ",") != "3p 5h,3p 7d,gemini 5h,gemini 7d" {
 		t.Errorf("labels = %v", labels)
 	}
 }
