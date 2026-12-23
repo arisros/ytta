@@ -243,9 +243,6 @@ func goneCommandBinaries(commands []string) []string {
 	return gone
 }
 
-// statusLineHealth judges the statusLine an agent other than Claude Code
-// reports its context and quota through. Unlike Claude's, a statusLine of the
-// user's own fails: ytta's runs beside the agent's bar, so it never needs one.
 func statusLineHealth(settings []byte, name string) (bool, string) {
 	var parsed struct {
 		StatusLine *struct {
