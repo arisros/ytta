@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.11.1](https://github.com/arisros/ytta/compare/v0.11.0...v0.11.1) (2026-12-23)
+
+
+### Fixed
+
+* **install:** label agy's 5-hour quota and check its statusLine in doctor ([#70](https://github.com/arisros/ytta/issues/70)) ([1d911b7](https://github.com/arisros/ytta/commit/1d911b77a62e7dd10a73a54a355880062762fea5))
+* **sidebar:** keep a zoomed window zoomed when the sidebar is squeezed ([#67](https://github.com/arisros/ytta/issues/67)) ([4109466](https://github.com/arisros/ytta/commit/41094668d0f490ccd51d04b239edf6c56137a465))
+* **ui:** an idle Claude session no longer rolls the plan limits back ([#69](https://github.com/arisros/ytta/issues/69)) ([5ada1dd](https://github.com/arisros/ytta/commit/5ada1dd664e6879f8ce7dd45c3b150de9f666d60))
+
 ## [0.11.0](https://github.com/arisros/ytta/compare/v0.10.0...v0.11.0) (2026-12-04)
 
 
